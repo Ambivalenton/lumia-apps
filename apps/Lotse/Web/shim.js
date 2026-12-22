@@ -54,6 +54,104 @@
     if (m) try { return decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')))); } catch (e) { }
     return resolve(url.slice(localRoot.length));
   }
+  /* The old engine formats dates only in the time of the device or in UTC. Other zones are worked out here. */
+  function dates(Old) {
+    var hour = 3600000, zones = {}, fields = ['weekday', 'year', 'month', 'day', 'hour', 'minute', 'second'];
+    function add(offset, rule, names) { names.split(' ').forEach(function (n) { zones[n.toLowerCase()] = { name: n, offset: offset, rule: rule }; }); }
+    add(1, 'eu', 'Europe/Berlin Europe/Vienna Europe/Zurich Europe/Paris Europe/Madrid Europe/Rome Europe/Amsterdam Europe/Brussels Europe/Luxembourg Europe/Copenhagen Europe/Oslo Europe/Stockholm Europe/Prague Europe/Budapest Europe/Warsaw Europe/Belgrade Europe/Ljubljana Europe/Zagreb Europe/Bratislava Europe/Vaduz Europe/Monaco Europe/Malta Europe/Busingen Europe/San_Marino Europe/Vatican Europe/Andorra Europe/Sarajevo Europe/Skopje Europe/Podgorica Europe/Tirane Arctic/Longyearbyen CET MET');
+    add(0, 'eu', 'Europe/London Europe/Dublin Europe/Lisbon Atlantic/Canary WET');
+    add(2, 'eu', 'Europe/Helsinki Europe/Athens Europe/Kiev Europe/Kyiv Europe/Bucharest Europe/Sofia Europe/Riga Europe/Tallinn Europe/Vilnius Asia/Nicosia EET');
+    add(3, '', 'Europe/Moscow Europe/Istanbul Europe/Minsk Asia/Riyadh Asia/Baghdad Africa/Nairobi');
+    add(0, '', 'UTC GMT Etc/UTC Etc/GMT Atlantic/Reykjavik Africa/Abidjan Africa/Accra');
+    add(-5, 'us', 'America/New_York America/Toronto America/Detroit US/Eastern EST5EDT'); add(-6, 'us', 'America/Chicago US/Central'); add(-7, 'us', 'America/Denver US/Mountain');
+    add(-8, 'us', 'America/Los_Angeles US/Pacific'); add(-9, 'us', 'America/Anchorage'); add(-4, 'us', 'America/Halifax');
+    add(-7, '', 'America/Phoenix America/Vancouver'); add(-10, '', 'Pacific/Honolulu'); add(-6, '', 'America/Mexico_City'); add(-5, '', 'America/Bogota America/Lima'); add(-3, '', 'America/Sao_Paulo America/Buenos_Aires America/Argentina/Buenos_Aires');
+    add(1, '', 'Africa/Lagos Africa/Algiers Africa/Tunis'); add(2, '', 'Africa/Johannesburg'); add(4, '', 'Asia/Dubai'); add(5, '', 'Asia/Karachi Asia/Tashkent'); add(5.5, '', 'Asia/Kolkata Asia/Calcutta');
+    add(7, '', 'Asia/Bangkok Asia/Jakarta Asia/Ho_Chi_Minh'); add(8, '', 'Asia/Shanghai Asia/Singapore Asia/Hong_Kong Asia/Taipei Asia/Manila Australia/Perth'); add(9, '', 'Asia/Tokyo Asia/Seoul'); add(10, '', 'Australia/Brisbane');
+    function sunday(year, month, which, h) {
+      var d = which > 0 ? new Date(Date.UTC(year, month, 1)) : new Date(Date.UTC(year, month + 1, 0)), w = d.getUTCDay();
+      return +d + (which > 0 ? (7 - w) % 7 + 7 * (which - 1) : -w) * 24 * hour + h * hour;
+    }
+    function shift(zone, t) {
+      var y = new Date(t).getUTCFullYear(), o = zone.offset, summer = zone.rule === 'eu' ? t >= sunday(y, 2, -1, 1) && t < sunday(y, 9, -1, 1) :
+        zone.rule === 'us' && t >= sunday(y, 2, 2, 2 - o) && t < sunday(y, 10, 1, 1 - o);
+      return (o + (summer ? 1 : 0)) * hour;
+    }
+    var here;
+    function local() {
+      if (here) return here;
+      var y = new Date().getFullYear(), a = Date.UTC(y, 0, 5), b = Date.UTC(y, 6, 5), c = sunday(y, 2, -1, 0), names = Object.keys(zones);
+      for (var i = 0; i < names.length; i++) if ([a, b, c, c + 2 * hour].every(function (t) { return shift(zones[names[i]], t) === -new Date(t).getTimezoneOffset() * 60000; })) return here = zones[names[i]].name;
+      return here = 'UTC';
+    }
+    function styled(o, defaults) {
+      var r = {}, k, any = false;
+      for (k in o) if (o[k] !== undefined) r[k] = o[k];
+      if (r.dateStyle) { r.day = 'numeric'; r.year = 'numeric'; r.month = r.dateStyle === 'short' ? '2-digit' : r.dateStyle === 'medium' ? 'short' : 'long'; if (r.dateStyle === 'full') r.weekday = 'long'; if (r.dateStyle === 'short') r.day = '2-digit'; }
+      if (r.timeStyle) { r.hour = 'numeric'; r.minute = '2-digit'; if (r.timeStyle !== 'short') r.second = '2-digit'; }
+      if (r.hourCycle && r.hour12 === undefined) r.hour12 = /^h1/.test(r.hourCycle);
+      fields.forEach(function (f) { if (r[f] && (defaults === 'all' || (defaults === 'date') === (f === 'weekday' || f === 'year' || f === 'month' || f === 'day'))) any = true; });
+      if (!any) {
+        if (defaults !== 'time') r.year = r.month = r.day = 'numeric';
+        if (defaults === 'time' || defaults === 'all' && o && o.__time) r.hour = r.minute = r.second = 'numeric';
+      }
+      delete r.dateStyle; delete r.timeStyle; delete r.hourCycle; delete r.__time; delete r.timeZoneName; delete r.timeZone;
+      return r;
+    }
+    function make(l, o) { try { return new Old(l, o); } catch (e) { try { return new Old(undefined, o); } catch (e2) { return new Old(); } } }
+    function New(l, o, defaults) {
+      if (!(this instanceof New)) return new New(l, o);
+      var zone = o && o.timeZone ? String(o.timeZone) : '', known = zones[zone.toLowerCase()], opts = styled(o, defaults || 'all');
+      if (zone && !known && !/^[a-z][\w+\-]*(\/[\w+\-]+)*$|^[+\-]\d\d:?\d\d$/i.test(zone)) throw new RangeError('Invalid time zone specified: ' + zone);
+      if (!known && /^[+\-]\d\d:?\d\d$/.test(zone)) known = { name: zone, offset: (zone.charAt(0) === '-' ? -1 : 1) * (+zone.substr(1, 2) + +zone.slice(-2) / 60), rule: '' };
+      if (known) opts.timeZone = 'UTC';
+      var self = this, old = make(l, opts);
+      Object.defineProperty(this, '__lo', { value: { old: old, zone: known, name: known ? known.name : zone || local(), opts: opts, locale: l } });
+      Object.defineProperty(this, 'format', { value: function (d) { return text(self, d); }, configurable: true, writable: true });
+    }
+    function clean(s) { return s.replace(/[\u200e\u200f]/g, ''); }
+    function text(f, d) {
+      var t = d === undefined ? Date.now() : +new Date(d), x = f.__lo;
+      if (isNaN(t)) throw new RangeError('Invalid time value');
+      return clean(x.old.format(new Date(x.zone ? t + shift(x.zone, t) : t)));
+    }
+    var pieces = /\d+|[^\d\s.,:\/\-]+\.?|[\s.,:\/\-]+/g;
+    /* Which piece is what is learned from a date whose numbers are all different. */
+    function plan(x) {
+      if (x.plan) return x.plan;
+      var date = x.zone ? new Date(Date.UTC(2033, 10, 22, 15, 44, 55)) : new Date(2033, 10, 22, 15, 44, 55), numbers = { 2033: 'year', 33: 'year', 11: 'month', 22: 'day', 15: 'hour', 3: 'hour', 44: 'minute', 55: 'second' };
+      function word(k) { if (!x.opts[k]) return ''; var o = {}; o[k] = x.opts[k]; if (x.zone) o.timeZone = 'UTC'; return clean(make(x.locale, o).format(date)).replace(/\.$/, ''); }
+      var month = word('month'), weekday = word('weekday');
+      return x.plan = clean(x.old.format(date)).match(pieces).map(function (p) {
+        if (/^\d/.test(p)) return numbers[+p] || 'literal';
+        var bare = p.replace(/\.$/, '');
+        return !bare ? 'literal' : bare === month ? 'month' : bare === weekday ? 'weekday' : /^[ap]\.?m/i.test(p) ? 'dayPeriod' : 'literal';
+      });
+    }
+    New.prototype.formatToParts = function (d) {
+      var types = plan(this.__lo), list = this.format(d).match(pieces) || [], out = [];
+      list.forEach(function (p, i) { var type = types[i] || 'literal', last = out[out.length - 1]; if (type === 'literal' && last && last.type === type) last.value += p; else out.push({ type: type, value: p }); });
+      return out;
+    };
+    New.prototype.formatRange = function (a, b) { return this.format(a) + ' – ' + this.format(b); };
+    New.prototype.formatRangeToParts = function (a, b) { return this.formatToParts(a).concat([{ type: 'literal', value: ' – ' }], this.formatToParts(b)); };
+    New.prototype.resolvedOptions = function () {
+      var from = this.__lo.old.resolvedOptions(), r = {}, k;
+      for (k in from) r[k] = from[k];
+      r.timeZone = this.__lo.name;
+      return r;
+    };
+    New.supportedLocalesOf = Old.supportedLocalesOf;
+    def(Intl, 'DateTimeFormat', New);
+    [['toLocaleString', 'all'], ['toLocaleDateString', 'date'], ['toLocaleTimeString', 'time']].forEach(function (m) {
+      def(Date.prototype, m[0], function (l, o) {
+        if (isNaN(+this)) return 'Invalid Date';
+        var opts = { __time: true };
+        for (var k in o) opts[k] = o[k];
+        return new New(l, opts, m[1]).format(this);
+      });
+    });
+  }
   function map(kind, url, ext) {
     var full = resolve(real(url));
     if (!/^https?:/i.test(full)) return String(url);
@@ -1087,14 +1185,20 @@
       })());
       missing(Intl, 'ListFormat', (function () { function L() { } L.prototype.format = function (l) { l = Array.from(l); return l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' und ' + l[l.length - 1]; }; return L; })());
       missing(Intl, 'getCanonicalLocales', function (l) { return [].concat(l || []); });
-      ['NumberFormat', 'DateTimeFormat'].forEach(function (n) {
-        var Old = Intl[n];
-        function New(l, o) { try { return new Old(l, o); } catch (e) { try { return new Old(l); } catch (e2) { return new Old(); } } }
-        New.prototype = Old.prototype; New.supportedLocalesOf = Old.supportedLocalesOf;
-        def(Intl, n, New);
-        missing(Old.prototype, 'formatToParts', function (v) { return [{ type: 'literal', value: this.format(v) }]; });
-        missing(Old.prototype, 'formatRange', function (a, b) { return this.format(a) + ' – ' + this.format(b); });
+      var OldNumber = Intl.NumberFormat;
+      var NewNumber = function (l, o) { try { return new OldNumber(l, o); } catch (e) { try { return new OldNumber(l); } catch (e2) { return new OldNumber(); } } };
+      NewNumber.prototype = OldNumber.prototype; NewNumber.supportedLocalesOf = OldNumber.supportedLocalesOf;
+      def(Intl, 'NumberFormat', NewNumber);
+      missing(OldNumber.prototype, 'formatToParts', function (v) {
+        var o = this.resolvedOptions(), point = new NewNumber(o.locale).format(1.5).charAt(1), fraction = false;
+        return (this.format(v).match(/\d+|[.,’'\u00a0\u202f ](?=\d)|[^\d]+?(?=\d|[.,’'\u00a0\u202f ]\d|$)/g) || []).map(function (t) {
+          if (/\d/.test(t)) return { type: fraction ? 'fraction' : 'integer', value: t };
+          if (t === point) { fraction = true; return { type: 'decimal', value: t }; }
+          return { type: /^[.,’'\u00a0\u202f ]$/.test(t) ? fraction ? 'literal' : 'group' : /^[-−]$/.test(t) ? 'minusSign' : t.indexOf('%') >= 0 ? 'percentSign' : o.style === 'currency' ? 'currency' : 'literal', value: t };
+        });
       });
+      missing(OldNumber.prototype, 'formatRange', function (a, b) { return this.format(a) + ' – ' + this.format(b); });
+      dates(Intl.DateTimeFormat);
     }
     missing(win, 'BigInt', (function () { function B(v) { return Math.floor(Number(v)); } B.asUintN = function (n, v) { return v; }; B.asIntN = function (n, v) { return v; }; return B; })());
     missing(win, 'DOMRect', function (x, y, w, h) { this.x = this.left = x || 0; this.y = this.top = y || 0; this.width = w || 0; this.height = h || 0; this.right = this.x + this.width; this.bottom = this.y + this.height; });

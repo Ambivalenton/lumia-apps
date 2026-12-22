@@ -71,6 +71,14 @@ window.styleCheck = id => {
   await test('regex constructor', () => new RegExp('^\\p{L}+$', 'u').test('äö') && 'a1b2'.replace(new RegExp('(\\d)', 'g'), '<$1>') === 'a<1>b<2>' && 'a,b'.split(new RegExp(',')).length === 2 && /x/ instanceof RegExp);
   await test('Proxy', () => { const log = [], raw = { a: 1 }, p = new Proxy(raw, { get: (t, k, r) => { log.push(k); return Reflect.get(t, k, r); }, set: (t, k, v, r) => Reflect.set(t, k, v * 2, r) }); p.a = 4; return raw.a === 8 && p.a === 8 && log.join() === 'a'; });
   await test('iterators', () => { const [a, ...rest] = new Set([1, 2, 3]); return a === 1 && rest.length === 2 && Object.fromEntries(new Map([['x', 1]])).x === 1; });
+  await test('time zones', () => {
+    const at = (t, zone) => new Date(t).toLocaleString('en-US', { timeZone: zone });
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Berlin', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date('2026-03-29T01:00:07Z'));
+    const map = {}; parts.forEach(p => map[p.type] = p.value);
+    const got = [at('2026-12-22T23:30:00Z', 'Europe/Berlin'), at('2026-07-01T12:00:00Z', 'America/New_York'), Date.parse(at('2026-10-25T01:00:00Z', 'Europe/Berlin')) === new Date(2026, 9, 25, 2).getTime(),
+      [map.year, map.month, map.day, map.hour, map.minute, map.second].join(' '), new Date('2026-12-22T12:00:00Z').toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', weekday: 'long', day: 'numeric', month: 'long' }), new Date('2026-12-22T12:05:00Z').toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }), !!new Intl.DateTimeFormat().resolvedOptions().timeZone].join(' | ');
+    return got === '12/23/2026, 12:30:00 AM | 7/1/2026, 8:00:00 AM | true | 2026 03 29 03 00 07 | Dienstag, 22. Dezember | 13:05 | true' || got;
+  });
   await test('Intl', () => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(1.5).includes('€'));
   await test('MutationObserver order', async () => { let n = 0; queueMicrotask(() => n++); await null; await null; return n === 1; });
   await test('userAgent', () => !/Trident|MSIE/.test(navigator.userAgent));
