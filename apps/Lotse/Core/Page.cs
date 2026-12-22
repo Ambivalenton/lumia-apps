@@ -415,6 +415,7 @@ namespace Lotse.Core
         void Image(Tag tag, string pictureSource)
         {
             string src = tag["src"];
+            if (src != null && src.StartsWith("data:image/svg")) tag["src"] = src = CssRewriter.Drawing(src);
             bool placeholder = string.IsNullOrEmpty(src) || src.StartsWith("data:");
             string lazy = tag["data-src"] ?? tag["data-lazy-src"] ?? tag["data-original"];
             string set = pictureSource ?? tag["srcset"];

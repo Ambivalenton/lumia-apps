@@ -731,7 +731,7 @@
       queue = Promise.all([queue, parsed]).then(function () { return start(url); }).then(function () { event('load'); }, function (e) { event('error'); report(e); }).then(function () { lo.waiting--; });
     };
   }
-  try { Error.stackTraceLimit = 100000; } catch (e) { }
+  try { Error.stackTraceLimit = 30; } catch (e) { }
   function report(e) {
     lo.errors = lo.errors || [];
     lo.errors.push(String(e && (e.stack || e.message) || e).replace(/^([^]{500})[^]{100,}([^]{600})$/, '$1\n   ...\n$2'));

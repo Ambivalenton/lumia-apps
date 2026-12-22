@@ -1296,7 +1296,7 @@ namespace Lotse.Core
         }
 
         /// <summary>The old engine shows drawings inside of addresses only when they are written properly.</summary>
-        static string Drawing(string link)
+        internal static string Drawing(string link)
         {
             int comma = link.IndexOf(',');
             if (comma < 0 || !link.StartsWith("data:image/svg+xml", StringComparison.OrdinalIgnoreCase) || link.IndexOf(";base64", 0, comma, StringComparison.OrdinalIgnoreCase) >= 0) return link;

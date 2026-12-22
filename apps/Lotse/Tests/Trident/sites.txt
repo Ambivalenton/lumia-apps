@@ -1,5 +1,5 @@
 # x
 spiegel?=https://www.spiegel.de/
-chefkoch?=https://www.chefkoch.de/
-spiegel!=https://www.spiegel.de/
+chefkoch=https://www.chefkoch.de/
+vue=https://vuejs.org/
 wetter=https://www.wetter.com/
