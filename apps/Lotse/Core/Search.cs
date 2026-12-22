@@ -15,9 +15,7 @@ namespace Lotse.Core
             new SearchEngine { Id = "google", Name = "Google", Prefix = "https://www.google.de/search?q=" },
             new SearchEngine { Id = "bing", Name = "Bing", Prefix = "https://www.bing.com/search?setlang=de&q=" },
             new SearchEngine { Id = "brave", Name = "Brave", Prefix = "https://search.brave.com/search?q=" },
-            new SearchEngine { Id = "qwant", Name = "Qwant", Prefix = "https://www.qwant.com/?l=de&q=" },
-            new SearchEngine { Id = "yahoo", Name = "Yahoo", Prefix = "https://de.search.yahoo.com/search?p=" },
-            new SearchEngine { Id = "startpage", Name = "Startpage", Prefix = "https://www.startpage.com/do/search?q=" }
+            new SearchEngine { Id = "yahoo", Name = "Yahoo", Prefix = "https://de.search.yahoo.com/search?p=" }
         };
 
         public static SearchEngine For(string id) { return All.FirstOrDefault(e => e.Id == id) ?? All[0]; }
