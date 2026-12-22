@@ -44,6 +44,15 @@ window.styleCheck = id => {
   await test('template', () => { const c = document.querySelector('#t').content.cloneNode(true); document.body.append(c); return document.querySelector('.fromTemplate').textContent === 'Vorlage'; });
   await test('template with rows', () => { const t = document.getElementById('rows'), html = t.innerHTML, row = t.content.firstElementChild; return !document.querySelector('.row') && row.nodeName === 'TR' && row.cells[0].textContent === 'a & b' && row.querySelector('template').content.firstChild.textContent === 'innen' && html.includes('<i>innen</i>') && t instanceof HTMLTemplateElement && !(row instanceof HTMLTemplateElement); });
   await test('symbols on the page', () => { const s = Symbol('s'), i = document.createElement('i'), e = new Event('x'); Element.prototype[s] = undefined; i[s] = 1; window[s] = 2; document[s] = 3; e[s] = 4; Text.prototype[s] = 5; const o = {}; o[s] = 6; return [i[s], window[s], document[s], e[s], document.createTextNode('')[s], o[s], document.body[s], Object.keys(o).length].join() === '1,2,3,4,5,6,,0'; });
+  await test('typeof symbol', () => { const s = Symbol('q'), t = typeof s; return t === 'symbol' && typeof s !== 'object' && typeof {} === 'object' && typeof null === 'object'; });
+  await test('font from WOFF2', async () => {
+    const i = document.createElement('span'); i.textContent = 'iiiiiiii'; i.style.cssText = 'font:40px monospace;position:absolute'; document.body.append(i);
+    const before = i.offsetWidth; i.style.fontFamily = 'Pruefschrift, monospace';
+    for (let n = 0; n < 40 && i.offsetWidth === before; n++) await new Promise(r => setTimeout(r, 50));
+    const now = i.offsetWidth; i.remove(); return now !== before || before + ' ' + now; });
+  await test('boxes as wide as their words', async () => {
+    const d = document.createElement('div'); d.style.cssText = 'display:flex;width:100px'; d.innerHTML = '<b>Donaudampfschiff</b><b>Kapitaen</b>'; document.body.append(d);
+    await new Promise(r => setTimeout(r, 900)); const ok = d.lastChild.offsetLeft - d.firstChild.offsetLeft >= d.firstChild.scrollWidth - 1; d.remove(); return ok; });
   await test('CSS.supports', () => CSS.supports('color', 'var(--x)') && CSS.supports('(color: red) and (not (display: nonsense))') && !CSS.supports('display', 'nonsense'));
   await test('template innerHTML', () => { const t = document.createElement('template'); t.innerHTML = '<tr><td>1</td></tr>'; return t.content.firstChild.nodeName === 'TR' && t.innerHTML.includes('<td>'); });
   await test('custom element', () => { class M extends HTMLElement { connectedCallback() { this.textContent = 'lebt'; } } customElements.define('my-element', M); return document.getElementById('me').textContent === 'lebt'; });

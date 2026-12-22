@@ -21,6 +21,9 @@ const symbols = core.replace(setterTest, '?fallbackDefineProperty:function(t,r,e
     lib('@webcomponents/custom-elements/custom-elements.min.js'), await small(lib('web-streams-polyfill/dist/polyfill.es5.js')), await small(lib('tslib/tslib.js'))
   ].join('\n;'));
   write('shim.js', await small(own('language.js') + '\n' + own('shim.js')));
+  const words = require('zlib').brotliDecompressSync(Buffer.from(/"([^"]+)"/.exec(lib('brotli/dec/dictionary.bin.js'))[1], 'base64'));
+  if (words.length !== 122784) throw new Error('Not the words of Brotli');
+  write('brotli.bin', words);
   write('page.css', own('page.css'));
   write('probe.html', own('probe.html'));
   write('reader.js', await small(lib('@mozilla/readability/Readability.js') + '\n' + own('reader.js')));

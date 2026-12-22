@@ -81,6 +81,7 @@ module.exports = {
   comments: 'result=1/*x*/+/*\n*/2//z\n<!-- old\nresult+=1',
   'with and await': 'async function f(o){var r=[this.q];with(o){r.push(a);r.push(await b);a=(()=>c)()}r.push(o.a);return r}result=f.call({q:1},{a:1,b:Promise.resolve(2),c:3})',
   'with and return': 'async function f(o){with(o){return await b}}result=f({b:Promise.resolve(2)})',
+  'typeof': 'const s=Symbol("x"),t=x=>[typeof x,typeof x==="object","symbol"==typeof x,typeof x!="object",typeof x=="string"];let q;result=[t(s),t({}),t(1),t(null),typeof nothing,typeof nothing==="object",typeof q,1<2===true,(typeof s==="symbol")===true];switch(typeof s){case"symbol":result.push(7)}',
   'delete': 'const o={a:1,b:{c:2,d:3}},k="c";result=[delete o.a,delete o.b[k],delete o.x,delete o?.b?.d,o]',
   'long sum': 'result=(' + Array(3000).fill('1').join('+') + ')',
   'long chain': 'result=[1]' + '.map(x=>x+1)'.repeat(150),

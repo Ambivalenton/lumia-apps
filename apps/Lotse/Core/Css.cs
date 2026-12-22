@@ -200,7 +200,7 @@ namespace Lotse.Core
                             rules.Add(new Rule { Media = media, Raw = "@keyframes " + condition, Frames = frames });
                             break;
                         case "@font-face":
-                            rules.Add(new Rule { Media = media, Raw = "@font-face{" + s.Substring(inner, close - inner) + "}" });
+                            rules.Add(new Rule { Media = media, Raw = "@font-face{" + Font(s.Substring(inner, close - inner)) + "}" });
                             break;
                         case "@property":
                             int initial = s.IndexOf("initial-value", inner, close - inner, StringComparison.Ordinal);
@@ -1293,6 +1293,34 @@ namespace Lotse.Core
                 at = end + 1;
             }
             return result.Append(value, at, value.Length - at).ToString();
+        }
+
+        /// <summary>
+        /// WOFF2 is unknown to the old engine. Another kind is better when there is one, otherwise the app converts it to TrueType.
+        /// </summary>
+        static string Font(string body)
+        {
+            if (body.IndexOf("woff2", StringComparison.OrdinalIgnoreCase) < 0) return body;
+            var result = new StringBuilder();
+            foreach (var part in SplitTop(body, ';'))
+            {
+                if (part.Trim() == "") continue;
+                int colon = part.IndexOf(':');
+                if (colon < 0 || part.Substring(0, colon).Trim().ToLowerInvariant() != "src") { result.Append(part.Trim()).Append(';'); continue; }
+                List<string> old = new List<string>(), converted = new List<string>();
+                foreach (var item in SplitTop(part.Substring(colon + 1), ','))
+                {
+                    string source = item.Trim(), lower = source.ToLowerInvariant();
+                    int hint = lower.IndexOf("format(", StringComparison.Ordinal);
+                    string kind = hint < 0 ? lower.Contains(".woff2") ? "woff2" : "" : lower.Substring(hint);
+                    if (kind.Contains("woff2")) converted.Add((hint < 0 ? source : source.Substring(0, hint).TrimEnd()) + " format(\"truetype\")");
+                    else old.Add(source);
+                }
+                bool other = old.Any(o => o.IndexOf("url(", StringComparison.OrdinalIgnoreCase) >= 0 && o.IndexOf("embedded-opentype", StringComparison.OrdinalIgnoreCase) < 0 && o.IndexOf("svg", StringComparison.OrdinalIgnoreCase) < 0);
+                if (!other) old.AddRange(converted);
+                result.Append("src:").Append(string.Join(",", old)).Append(';');
+            }
+            return result.ToString();
         }
 
         /// <summary>The old engine shows drawings inside of addresses only when they are written properly.</summary>

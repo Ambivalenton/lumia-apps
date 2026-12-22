@@ -29,7 +29,7 @@ static class Program
     static int Main(string[] args)
     {
         root = args[0]; // apps/Lotse
-        Addresses(); Css(); HtmlParts(); Cookies(); Ads(); Lite(); Pictures(); Http(); Pages(); InlineStyles(); Chats(); Scripts();
+        Addresses(); Css(); HtmlParts(); Cookies(); Ads(); Lite(); Pictures(); Http(); Pages(); InlineStyles(); Fonts(); Chats(); Scripts();
         if (args.Contains("live")) Live();
         Console.WriteLine(passed + " passed, " + failed + " failed");
         return failed == 0 ? 0 : 1;
@@ -69,6 +69,8 @@ static class Program
         Is("var loop", Convert(":root{--a:var(--b);--b:var(--a)}a{margin:var(--a)}"), "");
         Has("var variant", Convert(".btn{color:var(--c)}.btn-red{--c:red}"), ".btn-red.btn{color:red;}");
         Has("one row of areas", Convert("a{display:inline-grid;grid-template-areas:\"i t\";grid-template-columns:min-content 1fr}"), "a{display:inline-flex");
+        Is("only WOFF2", Convert("@font-face{font-family:x;src:url(a.woff2) format('woff2')}"), "@font-face{font-family:x;src:url(\"M:https://e.org/s/a.woff2\") format(\"truetype\");}");
+        Is("WOFF2 and WOFF", Convert("@font-face{src:local('x'),url(a.woff2)format('woff2'),url(a.woff)format('woff')}"), "@font-face{src:local('x'),url(\"M:https://e.org/s/a.woff\")format('woff');}");
         Is("drawing with quotes", Convert("a{background:url(\"data:image/svg+xml;utf8,<svg a=\\\"b\\\" c='#d'/>\") 0 0}b{margin:0}"), "a{background:url(\"data:image/svg+xml;charset=utf-8,%3Csvg%20a=%22b%22%20c='%23d'/%3E\") 0 0;}b{margin:0;}");
         Is("dark ignored", Convert(":root{--c:white}@media (prefers-color-scheme:dark){:root{--c:black}}a{color:var(--c)}"), "a{color:white;}");
         Is("nesting", Convert(".a{color:red;&:hover{color:blue}.b{margin:0}}"), ".a{color:red;}.a:hover{color:blue;}.a .b{margin:0;}");
@@ -320,6 +322,14 @@ static class Program
         var fast = engine.Load(u + "/dir/page", PageMode.Fast, null, null, null, false).Page;
         Has("noscript shown", fast.Html, "<p>ohne</p>");
         HasNot("no scripts", fast.Html, "app.js");
+    }
+
+    static void Fonts()
+    {
+        var words = File.ReadAllBytes(Path.Combine(root, "Web/out/brotli.bin"));
+        var font = Woff2.ToFont(File.ReadAllBytes(Path.Combine(root, "Tests/Trident/page/font.woff2")), () => words);
+        Is("WOFF2 as TrueType", font == null ? "null" : font.Length + " " + BitConverter.ToString(font, 0, 4), "66800 00-01-00-00");
+        Is("broken WOFF2", Woff2.ToFont(File.ReadAllBytes(Path.Combine(root, "Tests/Trident/page/font.woff2")).Take(3000).ToArray(), () => words) == null ? "null" : "font", "null");
     }
 
     static void InlineStyles()

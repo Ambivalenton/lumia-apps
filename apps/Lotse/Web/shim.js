@@ -403,7 +403,33 @@
       if (set) { img.removeAttribute('srcset'); var best = smallest(set); if (best) { img.setAttribute('src', best); return; } }
       if (src && src.indexOf('/' + lo.page + '/') !== 0 && !/^(data|blob|about):/i.test(src)) img.setAttribute('src', src);
     }
+    /* Boxes in a row never get narrower than their words, which the old engine does not know: menus lie on top of each other. */
+    var waitingBoxes = [], widening = 0;
+    function widen() {
+      widening = 0;
+      var end = Date.now() + 12;
+      while (waitingBoxes.length) {
+        var job = waitingBoxes[0];
+        for (; job.i < job.list.length; job.i++) {
+          if ((job.i & 31) === 31 && Date.now() > end) { widening = native.setTimeout.call(win, widen, 30); return; }
+          var el = job.list[job.i], width = el.offsetWidth, parent = el.parentNode;
+          if (!(width >= 0) || el.scrollWidth <= width + 1 || !parent || parent.nodeType !== 1) continue;
+          var outer = win.getComputedStyle(parent);
+          if (!/flex/.test(outer.display) || !/^row/.test(outer.flexDirection)) continue;
+          var own = win.getComputedStyle(el);
+          if (own.overflowX === 'visible' && own.position !== 'absolute' && own.position !== 'fixed') el.style.minWidth = el.scrollWidth + 'px';
+        }
+        waitingBoxes.shift();
+      }
+    }
+    function widenSoon(node) {
+      if (!doc.documentMode || !node || !node.querySelectorAll || waitingBoxes.length > 200) return;
+      waitingBoxes.push({ list: node.querySelectorAll('*'), i: 0 });
+      if (!widening) widening = native.setTimeout.call(win, widen, 400);
+    }
+    win.addEventListener('load', function () { widenSoon(doc.body); });
     new MutationObserver(function (list) {
+      if (doc.readyState === 'complete') for (var k = 0; k < list.length; k++) if (list[k].addedNodes.length && list[k].target.nodeType === 1) { widenSoon(list[k].target); if (k > 20) break; }
       for (var i = 0; i < list.length; i++) for (var j = 0; j < list[i].addedNodes.length; j++) added(list[i].addedNodes[j]);
       if (doc.querySelector('img[data-lo-lazy]')) lazySoon();
     }).observe(doc, { childList: true, subtree: true });
@@ -949,6 +975,7 @@
     def(CSSStyleDeclaration.prototype, 'getPropertyValue', function (n) { return String(n).indexOf('--') === 0 ? (this.__loVars && this.__loVars[n]) || '' : getProperty.call(this, n) || ''; });
     var insertRule = win.CSSStyleSheet && CSSStyleSheet.prototype.insertRule;
     if (insertRule) def(CSSStyleSheet.prototype, 'insertRule', function (rule, i) { try { return insertRule.call(this, rule, i || 0); } catch (e) { try { insertRule.call(this, 'lo-x{}', i || 0); } catch (e2) { } return i || 0; } });
+    missing(win, 'ShadowRoot', function () { throw new TypeError('Illegal constructor'); });
     if (!win.CSS) win.CSS = {};
     /* What the app itself takes care of counts as supported. */
     var supports = function (name, value) {

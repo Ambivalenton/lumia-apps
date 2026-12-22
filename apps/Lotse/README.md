@@ -35,4 +35,4 @@ Die Webseiten der KI-Anbieter prüfen, ob der Browser aktuell ist. claude.ai lä
 
 ## Fremde Bestandteile
 
-BouncyCastle (MIT), WebP-Decoder nach golang.org/x/image (BSD), core-js (MIT), Readability (Apache 2.0), custom-elements (BSD), intersection-observer (W3C), resize-observer-polyfill (MIT), web-streams-polyfill (MIT), tslib (0BSD). Filterlisten: [EasyList, EasyList Germany, EasyPrivacy](https://easylist.to/) und Fanboy's Cookiemonster (GPLv3 oder CC BY-SA 3.0). Zertifikate: Mozilla über curl.se (MPL 2.0). Der Bau lädt alles von den Herstellern, im Repo liegt nur eigener Code.
+BouncyCastle (MIT), WebP-Decoder nach golang.org/x/image (BSD), core-js (MIT), Readability (Apache 2.0), custom-elements (BSD), intersection-observer (W3C), resize-observer-polyfill (MIT), web-streams-polyfill (MIT), tslib (0BSD), Wörterliste von Brotli (MIT). Filterlisten: [EasyList, EasyList Germany, EasyPrivacy](https://easylist.to/) und Fanboy's Cookiemonster (GPLv3 oder CC BY-SA 3.0). Zertifikate: Mozilla über curl.se (MPL 2.0). Der Bau lädt alles von den Herstellern, im Repo liegt nur eigener Code.

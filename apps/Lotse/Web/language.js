@@ -165,6 +165,12 @@
     return p;
   }
 
+  /* typeof for symbols, which are objects here. */
+  var Sham = typeof Symbol === 'function' && typeof Symbol() !== 'symbol' ? Symbol : null;
+  lo.type = function (x) { return Sham !== null && x instanceof Sham ? 'symbol' : typeof x; };
+  lo.isObject = function (x) { return typeof x === 'object' && !(Sham !== null && x instanceof Sham); };
+  lo.isSymbol = function (x) { return typeof x === 'symbol' || Sham !== null && x instanceof Sham; };
+
   /* "x instanceof HTMLTemplateElement" and the like. */
   lo.is = function (x, name) { return !!x && x.nodeType === 1 && x.nodeName.toUpperCase() === name.slice(4, -7).toUpperCase(); };
 

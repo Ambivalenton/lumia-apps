@@ -50,7 +50,7 @@ namespace Lotse.Core.Script
         {
             var parser = new Parser(source, module);
             var program = parser.Program();
-            if (!module && !parser.Modern && !parser.Names.Contains("location") && !parser.Names.Contains("import")) return source;
+            if (!module && !parser.Modern && !parser.Names.Contains("location") && !parser.Names.Contains("Symbol") && !parser.Names.Contains("import")) return source;
             var names = new Resolver(parser.Names, module);
             uint hash = 17;
             foreach (char c in source) hash = hash * 31 + c;
@@ -594,6 +594,7 @@ namespace Lotse.Core.Script
                 case K.Func: return Func(n, n.S, true);
                 case K.Class: return Class(n);
                 case K.Unary:
+                    if (n.S == "typeof" && !IsGlobal(n.A)) return Helper("type", Low(n.A));
                     if (n.S == "delete" && n.A.T == K.Chain) return Chain(n.A, true);
                     if (n.S == "delete" && (n.A.T == K.Member || n.A.T == K.Index)) { n.A = Place(n.A); return Delete(n.A); } else n.A = Low(n.A);
                     return n;
@@ -737,12 +738,41 @@ namespace Lotse.Core.Script
         // The old engine knows neither these elements nor Symbol.hasInstance, which could stand in for them.
         static readonly HashSet<string> newElements = new HashSet<string> { "HTMLTemplateElement", "HTMLDialogElement", "HTMLDetailsElement", "HTMLSlotElement", "HTMLOutputElement", "HTMLPictureElement", "HTMLTimeElement", "HTMLDataElement", "HTMLMeterElement" };
 
+        /// <summary>Whether typeof is there to find out if a name exists at all.</summary>
+        static bool IsGlobal(Node n) { return n.T == K.Id && n.X == null; }
+
+        static bool IsTypeTest(Node n)
+        {
+            if (n.S != "===" && n.S != "==" && n.S != "!==" && n.S != "!=") return false;
+            return n.A.T == K.Unary && n.A.S == "typeof" && n.B.T == K.Str || n.B.T == K.Unary && n.B.S == "typeof" && n.A.T == K.Str;
+        }
+
+        /// <summary>
+        /// Symbols are objects in the old engine, which typeof must not tell. Gives null for anything but a comparison of typeof with such a name.
+        /// </summary>
+        Node TypeTest(Node n)
+        {
+            if (!IsTypeTest(n)) return null;
+            var type = n.A.T == K.Unary && n.A.S == "typeof" ? n.A : n.B;
+            var name = type == n.A ? n.B : n.A;
+            Node test;
+            if (IsGlobal(type.A) || name.S != "object" && name.S != "symbol") test = Bin(n.S, new Node(K.Unary, "typeof", Low(type.A)), Str(name.S));
+            else
+            {
+                test = Helper(name.S == "object" ? "isObject" : "isSymbol", Low(type.A));
+                if (n.S[0] == '!') test = new Node(K.Unary, "!", test);
+            }
+            return test;
+        }
+
         Node Binary(Node n)
         {
+            var typeTest = TypeTest(n);
+            if (typeTest != null) return typeTest;
             // Long sums lean to the left.
             var spine = new List<Node>();
             var first = n;
-            while (first.T == K.Binary) { spine.Add(first); first = first.A; }
+            while (first.T == K.Binary && (first == n || first.A.T != K.Unary && first.B.T != K.Unary || !IsTypeTest(first))) { spine.Add(first); first = first.A; }
             var value = first.T == K.Str && first.Raw == null && first.S.StartsWith("#") && spine[spine.Count - 1].S == "in" ? Str(Private(first.S)) : Low(first);
             for (int i = spine.Count - 1; i >= 0; i--)
             {

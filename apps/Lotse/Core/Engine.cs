@@ -30,7 +30,7 @@ namespace Lotse.Core
     {
         public const string EmptyImage = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
         // Increase when compiled scripts must not be taken from the cache any more.
-        const string CompilerVersion = "2";
+        const string CompilerVersion = "3";
 
         public readonly IPlatform Platform;
         public readonly HttpClient Http;
@@ -289,6 +289,9 @@ namespace Lotse.Core
             return LocalResponse.Text(page.Html, "text/html");
         }
 
+        /// <summary>Converted fonts of the last pages.</summary>
+        readonly Dictionary<string, byte[]> Fonts = new Dictionary<string, byte[]>();
+
         LocalResponse Resource(Page page, string url, string kind)
         {
             if (url == null || page.Blocks(url, kind == "i" ? ResourceKind.Image : kind == "w" ? ResourceKind.Font : ResourceKind.Other)) return null;
@@ -306,6 +309,13 @@ namespace Lotse.Core
                     if (picture == null) { Platform.Log("Bildformat nicht unterstützt: " + url); return new LocalResponse { Status = 415 }; }
                     return new LocalResponse { Body = picture, ContentType = "image/png" };
                 }
+            }
+            if (kind == "w" && Woff2.Is(body))
+            {
+                byte[] font;
+                lock (Fonts) if (!Fonts.TryGetValue(url, out font)) { font = Woff2.ToFont(body, () => Platform.ReadAsset("brotli.bin")); if (Fonts.Count > 20) Fonts.Clear(); Fonts[url] = font; }
+                if (font == null) { Platform.Log("Schrift nicht umwandelbar: " + url); return new LocalResponse { Status = 415 }; }
+                return new LocalResponse { Body = font, ContentType = "font/ttf" };
             }
             return new LocalResponse { Body = body, ContentType = type };
         }

@@ -1,3 +1,4 @@
+@font-face { font-family: Pruefschrift; src: url(font.woff2) format('woff2') }
 :root { --accent: oklch(62.8% .2577 29.23); --gap: 10px }
 @media (prefers-color-scheme: dark) { :root { --accent: blue } }
 @layer components {
