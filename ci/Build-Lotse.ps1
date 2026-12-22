@@ -50,10 +50,9 @@ $xml.Save("$app\AppxManifest.xml")
 
 $tools = Get-ChildItem "$pf\Windows Kits\10\bin\*\x86\makepri.exe" |
     Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1 -ExpandProperty DirectoryName
-& "$tools\makepri.exe" createconfig /cf "$out\priconfig.xml" /dq lang-de-DE_scale-240 /pv 8.1.0 /o
-if ($LASTEXITCODE -ne 0) { throw 'makepri createconfig failed' }
-& "$tools\makepri.exe" new /pr $app /cf "$out\priconfig.xml" /mn "$app\AppxManifest.xml" /of "$app\resources.pri" /o
+& "$tools\makepri.exe" new /pr $app /cf "$lotse\App\priconfig.xml" /mn "$app\AppxManifest.xml" /of "$app\resources.pri" /o
 if ($LASTEXITCODE -ne 0) { throw 'makepri failed' }
+Get-ChildItem "$root\apps\HalloLumia" -Recurse -Filter priconfig.xml | ForEach-Object { Get-Content $_.FullName | Write-Host } # TODO
 $appx = "$root\dist\Lotse.appx"
 & "$tools\makeappx.exe" pack /d $app /p $appx /o /l
 if ($LASTEXITCODE -ne 0) { throw 'makeappx failed' }

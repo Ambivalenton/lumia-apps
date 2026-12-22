@@ -36,9 +36,16 @@ if (-not (Test-Path $deploy)) {
     Remove-Item $iso
 }
 
-$xap = Join-Path $temp "$App.xap"
-Save-Url "https://github.com/Ambivalenton/lumia-apps/releases/latest/download/$App.xap" $xap
+# Silverlight-Apps kommen als .xap, WinRT-Apps wie Lotse als .appx.
+$release = 'https://github.com/Ambivalenton/lumia-apps/releases/latest/download'
+$package = $null
+foreach ($type in 'xap', 'appx') {
+    $file = Join-Path $temp "$App.$type"
+    curl.exe --fail --location --silent --retry 3 --output $file "$release/$App.$type"
+    if ($LASTEXITCODE -eq 0) { $package = $file; break }
+}
+if (-not $package) { throw "Im neuesten Release gibt es kein Paket für $App." }
 
 Read-Host 'Lumia per USB anschließen, Bildschirm entsperren und offen lassen, dann Enter drücken'
-& $deploy /installlaunch $xap /targetdevice:de
+& $deploy /installlaunch $package /targetdevice:de
 if ($LASTEXITCODE -ne 0) { throw "Installation fehlgeschlagen (Code $LASTEXITCODE)" }
