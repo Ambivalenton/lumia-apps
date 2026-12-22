@@ -1,0 +1,17 @@
+name: PC script test
+on: push
+jobs:
+  test:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          function Read-Host { 'enter' }
+          try { . ./pc/Install-App.ps1 } catch { Write-Host "RESULT: $_" }
+          $d = "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows Phone\v8.1\Tools\AppDeploy\AppDeployCmd.exe"
+          & $d /enumeratedevices
+          Write-Host "enumerate exit $LASTEXITCODE"
+          Get-Service IpOverUsbSvc | Format-List Name, Status
+          exit 0
