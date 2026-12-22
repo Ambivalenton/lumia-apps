@@ -228,6 +228,7 @@ static class Program
             line = name + " | " + t.ElapsedMilliseconds + " ms | compile " + (engine.TranslationTime - before) + " ms | blocked " + page.Blocked + " | text " + text.Length + " | " + page.Title + " | " + page.Url +
                 "\n    " + text.Substring(0, Math.Min(220, text.Length));
             string errors = Eval("(window.__lo&&__lo.errors||[]).slice(0,6).join('\\n    E ')");
+            if (dump) line += "\n    S " + Eval("[].map.call(document.styleSheets,function(s){try{return (s.href||'style').slice(-60)+' '+s.cssRules.length+' '+(s.cssRules.length?s.cssRules[s.cssRules.length-1].cssText.slice(0,80):'')}catch(e){return String(e)}}).join('\\n    S ')");
             if (errors != "") line += "\n    E " + errors;
         }
         catch (Exception e) { line = name + " | FAILED " + e.GetBaseException().Message; }

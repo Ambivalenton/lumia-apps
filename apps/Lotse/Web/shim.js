@@ -733,7 +733,7 @@
   }
   function report(e) {
     lo.errors = lo.errors || [];
-    lo.errors.push(String(e && (e.stack || e.message) || e).slice(0, 600));
+    lo.errors.push(String(e && (e.stack || e.message) || e).slice(0, 1200));
     if (lo.errors.length < 12) send('log', lo.errors[lo.errors.length - 1]);
   }
   win.addEventListener('unhandledrejection', function (e) { report(e.reason); });
@@ -741,7 +741,7 @@
     var consoleError = console.error;
     console.error = function () { report(Array.prototype.map.call(arguments, function (a) { return a && a.stack || String(a); }).join(' ')); try { return Function.prototype.apply.call(consoleError, console, arguments); } catch (e) { } };
   }
-  win.addEventListener('error', function (e) { if (e.message) report(e.message + ' @ ' + real(String(e.filename || '')).slice(0, 160) + ':' + e.lineno + ':' + e.colno); });
+  win.addEventListener('error', function (e) { if (e.message) report(e.message + ' @ ' + real(String(e.filename || '')).slice(0, 160) + ':' + e.lineno + ':' + e.colno + (e.error && e.error.stack ? '\n' + e.error.stack : '')); });
 
   /* ---- everything else IE 11 lacks and core-js does not cover ---- */
   function platform() {
@@ -855,25 +855,40 @@
 
     /* <template> */
     if (!('content' in doc.createElement('template'))) {
-      getter(win.HTMLUnknownElement ? HTMLUnknownElement.prototype : HTMLElement.prototype, 'content', function () {
-        if (this.nodeName !== 'TEMPLATE') return undefined;
-        if (!this.__loContent) { this.__loContent = doc.createDocumentFragment(); while (this.firstChild) this.__loContent.appendChild(this.firstChild); }
-        return this.__loContent;
-      });
+      var Unknown = win.HTMLUnknownElement ? HTMLUnknownElement.prototype : HTMLElement.prototype;
       var inner = accessor(HTMLElement.prototype, 'innerHTML') || accessor(E, 'innerHTML');
-      if (inner) getter(win.HTMLUnknownElement ? HTMLUnknownElement.prototype : HTMLElement.prototype, 'innerHTML', function () {
-        if (this.nodeName !== 'TEMPLATE' || !this.__loContent) return inner.get.call(this);
-        var d = doc.createElement('div'); d.appendChild(this.__loContent.cloneNode(true)); return inner.get.call(d);
-      }, function (html) {
-        if (this.nodeName !== 'TEMPLATE') { inner.set.call(this, html); return; }
+      /* The app sends the content of templates as text in a script, see Page.Pack. */
+      var unpack = function (s) { return s.replace(/&lt;/g, '<').replace(/&amp;/g, '&'); };
+      var unpackAll = function (s) { return s.indexOf('"lo/t"') < 0 ? s : s.replace(/<script type="lo\/t">([^<]*)<\/script>/g, function (_, x) { return unpackAll(unpack(x)); }); };
+      var packed = function (t) { var c = t.firstChild; return c && c.nodeName === 'SCRIPT' && c.getAttribute('type') === 'lo/t' ? unpack(c.textContent) : null; };
+      var fragment = function (html) {
         /* Table parts vanish when parsed inside a div. */
         var tag = (/^\s*(?:<!--[\s\S]*?-->\s*)*<([a-z]+)/i.exec(html) || [0, ''])[1].toLowerCase(), wrap = { tr: ['<table><tbody>', 2], td: ['<table><tbody><tr>', 3], th: ['<table><tbody><tr>', 3], tbody: ['<table>', 1], thead: ['<table>', 1], option: ['<select>', 1], col: ['<table><colgroup>', 2] }[tag];
         var d = doc.implementation.createHTMLDocument('').createElement('div'), f = doc.createDocumentFragment();
         inner.set.call(d, wrap ? wrap[0] + html : html);
         for (var i = 0; wrap && i < wrap[1]; i++) d = d.firstChild || d;
         while (d.firstChild) f.appendChild(doc.adoptNode(d.firstChild));
-        this.__loContent = f;
+        return f;
+      };
+      getter(Unknown, 'content', function () {
+        if (this.nodeName !== 'TEMPLATE') return undefined;
+        if (!this.__loContent) {
+          var html = packed(this);
+          if (html !== null) { this.removeChild(this.firstChild); this.__loContent = fragment(html); }
+          else { this.__loContent = doc.createDocumentFragment(); while (this.firstChild) this.__loContent.appendChild(this.firstChild); }
+        }
+        return this.__loContent;
       });
+      if (inner) {
+        getter(HTMLElement.prototype, 'innerHTML', function () { return unpackAll(inner.get.call(this)); }, inner.set);
+        if (Unknown !== HTMLElement.prototype) getter(Unknown, 'innerHTML', function () {
+          if (this.nodeName !== 'TEMPLATE' || !this.__loContent) return unpackAll(inner.get.call(this));
+          var d = doc.createElement('div'); d.appendChild(this.__loContent.cloneNode(true)); return unpackAll(inner.get.call(d));
+        }, function (html) {
+          if (this.nodeName !== 'TEMPLATE') { inner.set.call(this, html); return; }
+          this.__loContent = fragment(html);
+        });
+      }
       def(N, 'cloneNode', function (deep) {
         var copy = cloneNode.call(this, !!deep);
         if (deep) {
@@ -887,6 +902,14 @@
       });
     }
     else if (cloneNode.length) def(N, 'cloneNode', function (deep) { return cloneNode.call(this, !!deep); });
+
+    ['Template', 'Dialog', 'Details', 'Slot', 'Output', 'Picture', 'Time', 'Data', 'Meter'].forEach(function (n) {
+      n = 'HTML' + n + 'Element';
+      if (win[n]) return;
+      var type = function () { throw new TypeError('Illegal constructor'); };
+      type.prototype = Object.create(HTMLElement.prototype);
+      win[n] = type;
+    });
 
     /* <dialog> */
     if (!('showModal' in doc.createElement('dialog'))) {
@@ -926,7 +949,19 @@
     var insertRule = win.CSSStyleSheet && CSSStyleSheet.prototype.insertRule;
     if (insertRule) def(CSSStyleSheet.prototype, 'insertRule', function (rule, i) { try { return insertRule.call(this, rule, i || 0); } catch (e) { try { insertRule.call(this, 'lo-x{}', i || 0); } catch (e2) { } return i || 0; } });
     if (!win.CSS) win.CSS = {};
-    missing(win.CSS, 'supports', function (p, v) { return false; });
+    /* What the app itself takes care of counts as supported. */
+    var supports = function (name, value) {
+      if (value === undefined) {
+        var text = String(name).trim(), m;
+        if (/\)\s*(or|and)\s*\(/.test(text)) { m = /\)\s*or\s*\(/.test(text); return text.split(/\s+(?:or|and)\s+(?=\()/)[m ? 'some' : 'every'](function (t) { return supports(t); }); }
+        if ((m = /^not\s+([^]*)$/.exec(text))) return !supports(m[1]);
+        if (/^selector\(/.test(text)) return !/:has|::part|::slotted/.test(text);
+        return (m = /^\(*\s*([\w-]+)\s*:\s*([^]*?)\)*$/.exec(text)) ? supports(m[1], m[2]) : false;
+      }
+      if (String(name).indexOf('--') === 0 || String(value).indexOf('var(') >= 0) return true;
+      try { var s = doc.createElement('i').style; setProperty.call(s, name, value, ''); return !!getProperty.call(s, name); } catch (e) { return false; }
+    };
+    missing(win.CSS, 'supports', supports);
     missing(win.CSS, 'escape', function (s) { return String(s).replace(/[^\w\-\u0080-\uFFFF]/g, '\\$&').replace(/^(-?)(\d)/, '$1\\3$2 '); });
     var media = win.matchMedia;
     def(win, 'matchMedia', function (q) {

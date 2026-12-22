@@ -734,6 +734,9 @@ namespace Lotse.Core.Script
             return new Node(K.Seq, new List<Node> { Set(t, n), Exported(b, Name(b)), Id(t.S) });
         }
 
+        // The old engine knows neither these elements nor Symbol.hasInstance, which could stand in for them.
+        static readonly HashSet<string> newElements = new HashSet<string> { "HTMLTemplateElement", "HTMLDialogElement", "HTMLDetailsElement", "HTMLSlotElement", "HTMLOutputElement", "HTMLPictureElement", "HTMLTimeElement", "HTMLDataElement", "HTMLMeterElement" };
+
         Node Binary(Node n)
         {
             // Long sums lean to the left.
@@ -751,6 +754,7 @@ namespace Lotse.Core.Script
                     else { var t = Temp(); value = new Node(K.Cond, Bin("!=", Set(t, value), Id("null")), Id(t.S), right); }
                 }
                 else if (b.S == "**") value = Call(Dot(Id("Math"), "pow"), value, right);
+                else if (b.S == "instanceof" && (b.B.T == K.Id && b.B.X == null || b.B.T == K.Member) && newElements.Contains(b.B.S)) value = Helper("is", value, Str(b.B.S));
                 else { b.A = value; b.B = right; value = b; }
             }
             return value;

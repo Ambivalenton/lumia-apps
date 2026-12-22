@@ -109,6 +109,7 @@ namespace Lotse.Core
             int noscript = 0, picture = 0;
             string pictureSource = null;
             int sheet = 0;
+            var templates = new Stack<int>();
 
             while (true)
             {
@@ -132,6 +133,7 @@ namespace Lotse.Core
                 {
                     if (name == "picture") { picture = 0; pictureSource = null; }
                     if (name == "template" && Mode == PageMode.Fast) { html.Append("</div>"); continue; }
+                    if (name == "template" && templates.Count > 0) Pack(html, templates.Pop());
                     html.Append("</").Append(name).Append('>');
                     continue;
                 }
@@ -230,6 +232,7 @@ namespace Lotse.Core
                 }
                 if (tag["srcdoc"] != null) tag["srcdoc"] = null;
                 tag.Write(html);
+                if (name == "template" && !tag.SelfClosing) templates.Push(html.Length);
                 if (Lotse.Core.Html.IsRaw(name))
                 {
                     html.Append(reader.RawContent()).Append("</").Append(name).Append('>');
@@ -244,6 +247,18 @@ namespace Lotse.Core
             if (!viewport) Insert(html, "<meta name=\"viewport\" content=\"width=device-width\">");
             if (Title == null) Title = Urls.Host(Url);
             Html = html.ToString();
+        }
+
+        /// <summary>
+        /// The old engine takes the content of a template for a part of the page: it drops loose table rows and lets scripts find
+        /// what is not there yet. As text it stays away until shim.js is asked for it.
+        /// </summary>
+        static void Pack(StringBuilder html, int start)
+        {
+            string content = html.ToString(start, html.Length - start);
+            if (content.Trim() == "") return;
+            html.Length = start;
+            html.Append("<script type=\"lo/t\">").Append(content.Replace("&", "&amp;").Replace("<", "&lt;")).Append("</script>");
         }
 
         const string Marker = "<!--lotse-->";

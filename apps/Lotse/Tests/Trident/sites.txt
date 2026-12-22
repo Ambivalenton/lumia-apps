@@ -1,5 +1,4 @@
-# Name=Adresse; ein ! hinter dem Namen lädt die Seite im Schnellmodus, ein ? schreibt alles Geladene ins Protokoll
+# x
 spiegel?=https://www.spiegel.de/
 chefkoch?=https://www.chefkoch.de/
 kicker?=https://www.kicker.de/
-tagesschau-inland?=https://www.tagesschau.de/inland/

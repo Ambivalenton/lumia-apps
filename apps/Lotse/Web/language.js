@@ -165,6 +165,9 @@
     return p;
   }
 
+  /* "x instanceof HTMLTemplateElement" and the like. */
+  lo.is = function (x, name) { return !!x && x.nodeType === 1 && x.nodeName.toUpperCase() === name.slice(4, -7).toUpperCase(); };
+
   /* "delete a.b" of the pages comes here. */
   lo.del = function (o, name) { return o !== null && typeof o === 'object' && own(o, '__loDelete') ? o.__loDelete(name) : remove(o, name); };
   function remove(o, name) {
