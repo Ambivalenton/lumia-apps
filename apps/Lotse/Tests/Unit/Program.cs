@@ -29,7 +29,7 @@ static class Program
     static int Main(string[] args)
     {
         root = args[0]; // apps/Lotse
-        Addresses(); Css(); HtmlParts(); Cookies(); Ads(); Lite(); Pictures(); Http(); Pages(); Scripts();
+        Addresses(); Css(); HtmlParts(); Cookies(); Ads(); Lite(); Pictures(); Http(); Pages(); Chats(); Scripts();
         if (args.Contains("live")) Live();
         Console.WriteLine(passed + " passed, " + failed + " failed");
         return failed == 0 ? 0 : 1;
@@ -320,17 +320,51 @@ static class Program
         HasNot("no scripts", fast.Html, "app.js");
     }
 
+    static void Chats()
+    {
+        string asked = "", sent = "";
+        int port = Serve(head =>
+        {
+            asked = head;
+            string path = head.Split(' ')[1];
+            if (path == "/models?limit=100") return Page("{\"data\":[{\"id\":\"claude-x\"},{\"id\":\"embed-y\"}]}");
+            if (head.Contains("bad")) return Reply("HTTP/1.1 401 No\r\nConnection: close\r\n\r\n", Encoding.UTF8.GetBytes("{\"error\":{\"message\":\"invalid x-api-key\"}}"));
+            string events = path == "/messages"
+                ? "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"m\"}}\n\nevent: ping\ndata: {\"type\": \"ping\"}\n\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"hm\"}}\n\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"Grü\\u00df \"}}\n\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"dich\"}}\n\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}\n\n"
+                : "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"Hallo\"}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n";
+            return Reply("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n", Encoding.UTF8.GetBytes(events));
+        });
+        var http = new Engine(Platform(), new RootStore()).Http;
+        var talk = new List<ChatMessage> { new ChatMessage { FromUser = true, Text = "Hi \"du\"" } };
+        var claude = new ChatService { Name = "Claude", Anthropic = true, Root = "http://127.0.0.1:" + port };
+        Is("chat claude", claude.Ask(http, "k1", "claude-opus-5-6", talk, p => sent += p + "|", null), "Grüß dich");
+        Is("chat pieces", sent, "Grüß |dich|");
+        Has("chat key", asked, "x-api-key: k1\r\nanthropic-version: 2026-10-21");
+        Is("chat body", JsonValue.Parse(claude.Body("claude-opus-5-6", talk))["messages"][0]["content"].Text, "Hi \"du\"");
+        Is("chat models", string.Join(",", claude.Models(http, "k")), "claude-x");
+        var other = new ChatService { Name = "Andere", Root = "http://127.0.0.1:" + port };
+        Is("chat openai", other.Ask(http, "k2", "g", talk, null, null), "Hallo\n\n[Die Antwort war zu lang und ist hier abgeschnitten.]");
+        Has("chat bearer", asked, "Authorization: Bearer k2");
+        try { other.Ask(http, "bad", "g", talk, null, null); Is("chat error", "none", "error"); }
+        catch (IOException e) { Is("chat error", e.Message, "Der Schlüssel wird nicht angenommen. invalid x-api-key"); }
+        try { ChatService.Fire(http, "https://evil.example/", "t", "x"); Is("order address", "sent", "refused"); }
+        catch (IOException) { passed++; }
+        foreach (var bad in new[] { "", "{", "[1,]", "{\"a\" 1}", "\"x", "\"\\u12\"", "1 2" }) try { JsonValue.Parse(bad); Is("bad JSON " + bad, "accepted", "refused"); } catch (FormatException) { passed++; }
+    }
+
     static string Id(this Page p) { return p.LocalPath.Split('/')[1]; }
     static string Map(this Page p, string kind, string url) { return "/" + p.Id() + "/" + kind + "/" + Urls.Encode(url) + "/x.js"; }
 
     /// <summary>Compiles samples with the shipped compiler in Node and runs the result there.</summary>
     static void Scripts()
     {
-        var p = Process.Start(new ProcessStartInfo("node", "\"" + Path.Combine(root, "Tests/Unit/compiler-test.js") + "\"") { RedirectStandardOutput = true });
-        string text = p.StandardOutput.ReadToEnd();
-        p.WaitForExit();
-        Console.Write(text);
-        if (p.ExitCode == 0) passed++; else failed++;
+        foreach (var file in new[] { "compiler-test.js", "language-test.js" })
+        {
+            var p = Process.Start(new ProcessStartInfo("node", "\"" + Path.Combine(root, "Tests/Unit", file) + "\"") { RedirectStandardOutput = true });
+            Console.Write(p.StandardOutput.ReadToEnd());
+            p.WaitForExit();
+            if (p.ExitCode == 0) passed++; else failed++;
+        }
     }
 
     static void Live()

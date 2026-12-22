@@ -58,7 +58,7 @@ namespace Lotse
             public override int Read(byte[] buffer, int offset, int count)
             {
                 var read = input.ReadAsync(buffer, offset, count);
-                try { if (read.Wait(45000)) return read.Result; }
+                try { if (read.Wait(90000)) return read.Result; }
                 catch (AggregateException e) { throw new IOException(e.GetBaseException().Message); }
                 socket.Dispose();
                 throw new IOException("Der Server antwortet nicht mehr.");

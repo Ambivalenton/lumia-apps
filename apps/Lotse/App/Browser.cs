@@ -35,6 +35,7 @@ namespace Lotse
         public readonly Grid Views = new Grid();
         public readonly PageCompiler Compiler;
         public readonly Downloads Downloads;
+        readonly ChatView chat;
 
         readonly LoopbackTransport loopback;
         readonly StreamTransport stream;
@@ -81,6 +82,7 @@ namespace Lotse
             foreach (var site in Store.Get("allowed", "").Split(' ')) if (site != "") Engine.Allowed.Add(site);
             Engine.Http.BlockThirdPartyCookies = Store.On("cookies3", true);
             Downloads = new Downloads(this, downloads);
+            chat = new ChatView(this);
             loopback = new LoopbackTransport(Engine);
             stream = new StreamTransport(Engine);
             Engine.Probed += way => { lock (probed) probed.Add(way); };
@@ -314,7 +316,7 @@ namespace Lotse
             home.Children.Clear();
             var stack = new StackPanel { Margin = new Thickness(16, 12, 16, 40) };
             stack.Children.Add(Ui.Heading("Lotse"));
-            Tiles(stack, "KI", new[] { "Claude|https://claude.ai/new|#D97757", "ChatGPT|https://chatgpt.com/|#10A37F", "Gemini|https://gemini.google.com/app|#4285F4", "Mistral|https://chat.mistral.ai/chat|#FA500F", "Claude Code|https://claude.ai/code|#8C4A32", "Lumia-Apps|https://github.com/" + Repository + "/releases|#444C56" });
+            Tiles(stack, "KI-Chat", new[] { "Claude|chat:claude|#D97757", "ChatGPT|chat:openai|#10A37F", "Gemini|chat:gemini|#4285F4", "Mistral|chat:mistral|#FA500F", "Auftrag an Claude|chat:order|#8C4A32", "Lumia-Apps|https://github.com/" + Repository + "/releases|#444C56" });
             Tiles(stack, "Schnell und leicht", new[] { "DuckDuckGo|https://html.duckduckgo.com/html/|#DE5833", "Wikipedia|https://de.m.wikipedia.org/|#54595D", "Tagesschau|https://www.tagesschau.de/|#003366", "heise|https://www.heise.de/|#0A5EA8", "Reddit|https://old.reddit.com/r/windowsphone/|#FF4500", "Wetter|https://wttr.in/?0&lang=de|#2D7DD2" });
             if (Store.Bookmarks.Count > 0) Tiles(stack, "Lesezeichen", Store.Bookmarks.Take(12).Select(b => b.Title.Replace('|', ' ') + "|" + b.Url.Replace("|", "%7C") + "|#29506D"));
             home.Children.Add(new ScrollViewer { Content = stack });
@@ -337,7 +339,7 @@ namespace Lotse
                 label.MaxLines = 2;
                 label.VerticalAlignment = VerticalAlignment.Bottom;
                 string url = p[1];
-                var tile = Ui.Tap(label, () => Open(url), new SolidColorBrush(Windows.UI.Color.FromArgb(255, r, g, b)), 8);
+                var tile = Ui.Tap(label, () => { if (url == "chat:order") Push(chat.Order); else if (url.StartsWith("chat:")) chat.Open(url.Substring(5)); else Open(url); }, new SolidColorBrush(Windows.UI.Color.FromArgb(255, r, g, b)), 8);
                 tile.Margin = new Thickness(3);
                 Grid.SetColumn(tile, n % 3);
                 Grid.SetRow(tile, n / 3);

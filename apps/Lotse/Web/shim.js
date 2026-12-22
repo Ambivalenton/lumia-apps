@@ -789,22 +789,17 @@
       def(target, 'removeEventListener', function (type, fn, o) { if (!fn) return; var c = !!(o && typeof o === 'object' ? o.capture : o); remove.call(this || win, type, fn, c); if (fn.__loOnce) remove.call(this || win, type, fn.__loOnce, c); });
     });
 
+    lo.proxy(win);
+    lo.regex(win);
+
     /* DOM */
     var matches = E.matches || E.msMatchesSelector;
-    def(E, 'matches', function (s) { try { return matches.call(this, s); } catch (e) { return matches.call(this, soften(s)); } });
-    /* Selectors with pseudo classes IE does not know would throw and stop the whole script. */
-    function soften(s) {
-      var parts = String(s).split(',').map(function (p) {
-        p = p.replace(/:(is|where)\(([^(),]*)\)/g, '$2').replace(/:scope\s*>?\s*/g, '').replace(/:(focus-visible|focus-within|modal|popover-open|fullscreen|user-invalid)/g, ':focus').replace(/:not\(([^()]*)\)/g, function (all, x) { return /[\s>+~]/.test(x) ? '' : all; }).replace(/\s+i\]/g, ']');
-        return p;
-      }).filter(function (p) { return p.replace(/\s/g, '') && p.indexOf(':has(') < 0; });
-      return parts.join(',') || 'lo-nothing';
-    }
+    def(E, 'matches', function (s) { try { return matches.call(this, s); } catch (e) { return matches.call(this, lo.soften(s)); } });
     [doc, E, win.DocumentFragment && DocumentFragment.prototype].forEach(function (t) {
       if (!t) return;
       ['querySelector', 'querySelectorAll'].forEach(function (name) {
         var old = t[name];
-        def(t, name, function (s) { try { return old.call(this, s); } catch (e) { return old.call(this, soften(s)); } });
+        def(t, name, function (s) { try { return old.call(this, s); } catch (e) { return old.call(this, lo.soften(s)); } });
       });
       missing(t, 'append', function () { this.appendChild(nodes(arguments)); });
       missing(t, 'prepend', function () { this.insertBefore(nodes(arguments), this.firstChild); });
@@ -1000,12 +995,5 @@
     win.gtag = win.gtag || nothing;
     win.ga = win.ga || nothing;
     win.fbq = win.fbq || nothing;
-
-    /* Helpers for compiled code */
-    lo.rx = function (source, flags) {
-      try { return new RegExp(source, flags); } catch (e) { }
-      try { return new RegExp(source.replace(/\\p\{L\}/g, 'A-Za-z\\u00AA-\\u02AF\\u0370-\\u1FFF').replace(/\[([^\]]*)\\p\{[^}]*\}/g, '[$1').replace(/\\p\{[^}]*\}/g, '[^\\x00-\\x7F]').replace(/\\P\{[^}]*\}/g, '[\\x00-\\x7F]').replace(/\\u\{([0-9a-f]{1,4})\}/gi, function (_, h) { return '\\u' + ('000' + h).slice(-4); }).replace(/\(\?<([A-Za-z_$][\w$]*)>/g, '(').replace(/\(\?<=/g, '(?:'), flags.replace(/[^gim]/g, '')); } catch (e2) { }
-      return /(?!)/g;
-    };
   }
 })();

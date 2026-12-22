@@ -1,0 +1,235 @@
+/* Approximates parts of the language and of CSS selectors that Internet Explorer 11 lacks. Plain ES5, needs no page. */
+(function () {
+  'use strict';
+  var lo = window.__lo;
+  if (!lo || lo.ready) return;
+
+  /* ---- Proxy ----
+     Internet Explorer cannot intercept unknown property names. The stand-in has an accessor for every name that the
+     target has when it is made, so new names pass the handler by. Arrays stay as they are because nothing else is one. */
+  var hiddenNames = ['__v_raw', '__v_isReactive', '__v_isReadonly', '__v_isShallow', '__v_skip', '__v_isRef'];
+  function target(p) { return p !== null && (typeof p === 'object' || typeof p === 'function') && Object.prototype.hasOwnProperty.call(p, '__loTarget') ? p.__loTarget : undefined; }
+
+  function ProxyShim(t, handler) {
+    if (t === null || typeof t !== 'object' && typeof t !== 'function' || !handler || typeof handler !== 'object') throw new TypeError('Cannot create proxy with a non-object as target or handler');
+    if (Array.isArray(t)) return t;
+    var p;
+    if (typeof t === 'function') {
+      p = function () {
+        var args = Array.prototype.slice.call(arguments);
+        if (this instanceof p && target(this) === undefined) {
+          if (handler.construct) return handler.construct(t, args, p);
+          return new (Function.prototype.bind.apply(t, [null].concat(args)))();
+        }
+        return handler.apply ? handler.apply(t, this, args) : t.apply(this, args);
+      };
+      p.prototype = t.prototype;
+    } else p = Object.create(Object.getPrototypeOf(t));
+    Object.defineProperty(p, '__loTarget', { value: t });
+
+    function define(name, enumerable) {
+      if (name === '__loTarget' || Object.prototype.hasOwnProperty.call(p, name) && (typeof t !== 'function' || !Object.getOwnPropertyDescriptor(p, name).configurable)) return;
+      try {
+        Object.defineProperty(p, name, {
+          get: function () { return handler.get ? handler.get(t, name, p) : t[name]; },
+          set: function (v) { if (handler.set) handler.set(t, name, v, p); else t[name] = v; },
+          enumerable: enumerable, configurable: true
+        });
+      } catch (e) { }
+    }
+    for (var o = t; o && o !== Object.prototype && o !== Function.prototype; o = Object.getPrototypeOf(o)) {
+      var names = Object.getOwnPropertyNames(o);
+      if (Object.getOwnPropertySymbols) names = names.concat(Object.getOwnPropertySymbols(o));
+      for (var i = 0; i < names.length; i++)
+        if (names[i] !== 'constructor') define(names[i], o === t && Object.prototype.propertyIsEnumerable.call(t, names[i]));
+    }
+    hiddenNames.forEach(function (n) { define(n, false); });
+    if (typeof Symbol === 'function' && Symbol['for']) define(Symbol['for']('immer-state'), false);
+    if (t._ && t._.type && t._.appContext) component(t, define);
+    return p;
+  }
+  ProxyShim.revocable = function (t, h) { return { proxy: new ProxyShim(t, h), revoke: function () { } }; };
+
+  /* Vue 3 gives its components a nearly empty target. The names come from the description of the component. */
+  function component(t, define) {
+    var instance = t._;
+    function all(o) { if (o && typeof o === 'object') (Array.isArray(o) ? o : Object.keys(o)).forEach(function (n) { if (typeof n === 'string') define(n, false); }); }
+    ['$', '$el', '$data', '$props', '$attrs', '$slots', '$refs', '$parent', '$root', '$host', '$emit', '$options', '$forceUpdate', '$nextTick', '$watch'].forEach(function (n) { define(n, false); });
+    function options(type) {
+      if (!type) return;
+      [type.props, type.computed, type.methods, type.inject].forEach(all);
+      if (type['extends']) options(type['extends']);
+      (type.mixins || []).forEach(options);
+    }
+    options(instance.type);
+    (instance.appContext.mixins || []).forEach(options);
+    all(instance.appContext.config && instance.appContext.config.globalProperties);
+    all(instance.props);
+    ['setupState', 'data', 'ctx'].forEach(function (name) {
+      var value = instance[name], before = Object.getOwnPropertyDescriptor(instance, name);
+      all(value);
+      /* A component can have two of these proxies. Each one learns the new names. */
+      Object.defineProperty(instance, name, { get: function () { return value; }, set: function (v) { value = v; if (before && before.set) before.set(v); all(v); }, enumerable: true, configurable: true });
+    });
+  }
+
+  lo.proxy = function (win) {
+    if (win.Proxy) return;
+    win.Proxy = ProxyShim;
+    if (!win.Reflect || !win.Reflect.set) return;
+    var set = win.Reflect.set, own = win.Reflect.getOwnPropertyDescriptor;
+    /* With a stand-in as receiver the value belongs into its target. Only setters may see the stand-in. */
+    win.Reflect.set = function (t, name, value, receiver) {
+      if (arguments.length < 4) return set(t, name, value);
+      if (target(receiver) !== undefined) {
+        for (var o = t; o; o = Object.getPrototypeOf(o)) {
+          var d = own(o, name);
+          if (d) { if (d.set && target(o) === undefined) { d.set.call(receiver, value); return true; } break; }
+        }
+        receiver = target(receiver);
+        if (receiver !== t) t = receiver;
+      }
+      return set(t, name, value, receiver);
+    };
+  };
+
+  /* ---- regular expressions ---- */
+  var classes = {
+    L: 'A-Za-z\\u00AA\\u00B5\\u00BA\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u02C1\\u0370-\\u0373\\u0376-\\u037D\\u0386-\\u0481\\u048A-\\u0559\\u0561-\\u0587\\u05D0-\\u05F2\\u0620-\\u064A\\u066E-\\u06D3\\u0904-\\u0939\\u0E01-\\u0E30\\u10A0-\\u10FF\\u1100-\\u11FF\\u1E00-\\u1FFF\\u3041-\\u3096\\u30A1-\\u30FA\\u3400-\\u9FFF\\uAC00-\\uD7A3',
+    Lu: 'A-Z\\u00C0-\\u00D6\\u00D8-\\u00DE\\u0391-\\u03A9\\u0400-\\u042F', Ll: 'a-z\\u00DF-\\u00F6\\u00F8-\\u00FF\\u03B1-\\u03C9\\u0430-\\u045F',
+    N: '0-9\\u00B2\\u00B3\\u00B9\\u00BC-\\u00BE\\u0660-\\u0669\\u2070-\\u2089\\u2150-\\u218B', Nd: '0-9\\u0660-\\u0669\\u0966-\\u096F',
+    M: '\\u0300-\\u036F\\u0483-\\u0489\\u0591-\\u05BD\\u064B-\\u065F\\u20D0-\\u20F0\\uFE00-\\uFE0F',
+    P: '!-#%-*,-\\/:;?@\\[-\\]_{}\\u00A1\\u00A7\\u00AB\\u00B6\\u00B7\\u00BB\\u00BF\\u2010-\\u2027\\u2030-\\u205E\\u3001-\\u3003\\u3008-\\u3011',
+    S: '$+<->\\^`|~\\u00A2-\\u00A9\\u00AC\\u00AE-\\u00B1\\u00B4\\u00D7\\u00F7\\u20A0-\\u20BF\\u2100-\\u214F\\u2190-\\u23FF\\u2500-\\u27BF',
+    Z: ' \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000', C: '\\x00-\\x1F\\x7F-\\x9F\\u200B-\\u200F\\uFEFF',
+    Emoji: '\\u203C\\u2049\\u2122\\u2139\\u2194-\\u21AA\\u231A-\\u23FF\\u25AA-\\u27BF\\u2934-\\u2B55\\uD83C-\\uD83E\\uDC00-\\uDFFF'
+  };
+  function property(name) {
+    name = name.replace(/^(General_Category|gc)=/, '');
+    var names = { Letter: 'L', Alphabetic: 'L', Alpha: 'L', ID_Start: 'L', XID_Start: 'L', Uppercase_Letter: 'Lu', Uppercase: 'Lu', Lowercase_Letter: 'Ll', Lowercase: 'Ll', Number: 'N', Decimal_Number: 'Nd', Mark: 'M', Punctuation: 'P', Symbol: 'S', Separator: 'Z', White_Space: 'Z' };
+    if (name === 'ID_Continue' || name === 'XID_Continue') return classes.L + classes.N + classes.M + '_';
+    if (/Emoji|Pictographic/.test(name)) return classes.Emoji;
+    return classes[names[name] || name] || classes[(names[name] || name).charAt(0)] || '\\u0080-\\uFFFF';
+  }
+  /* The ranges between those of a class, for \P inside of brackets. */
+  function outside(set) {
+    var re = new RegExp('[' + set + ']'), text = '', start = -1;
+    function hex(n) { return '\\u' + ('000' + n.toString(16)).slice(-4); }
+    for (var i = 0; i <= 65536; i++) {
+      var out = i < 65536 && !re.test(String.fromCharCode(i));
+      if (out && start < 0) start = i;
+      if (!out && start >= 0) { text += hex(start) + '-' + hex(i - 1); start = -1; }
+    }
+    return text;
+  }
+  function older(source) {
+    var out = '', inClass = false;
+    for (var i = 0; i < source.length; i++) {
+      var c = source.charAt(i), rest = source.slice(i), m;
+      if (c === '\\') {
+        if ((m = /^\\([pP])\{([^}]*)\}/.exec(rest))) {
+          var set = property(m[2]);
+          out += inClass ? (m[1] === 'p' ? set : outside(set)) : '[' + (m[1] === 'P' ? '^' : '') + set + ']';
+        } else if ((m = /^\\u\{([0-9a-f]+)\}/i.exec(rest))) {
+          var n = parseInt(m[1], 16);
+          if (n < 65536) out += '\\u' + ('000' + m[1]).slice(-4);
+          else { var pair = [0xD800 + (n - 65536 >> 10), 0xDC00 + (n - 65536 & 1023)].map(function (x) { return '\\u' + x.toString(16); }).join(''); out += inClass ? pair : '(?:' + pair + ')'; }
+        } else { m = [source.substr(i, 2)]; out += m[0]; }
+        i += m[0].length - 1;
+      } else if (inClass) { if (c === ']') inClass = false; out += c; }
+      else if (c === '[') { inClass = true; out += c; }
+      else if (rest.slice(0, 4) === '(?<=') { out += '(?:'; i += 3; }
+      else if (rest.slice(0, 4) === '(?<!') { out += '(?!'; i += 3; }
+      else out += c;
+    }
+    return out;
+  }
+  /* "make" is the constructor with named groups by core-js. */
+  function build(make, source, flags) {
+    var plain = flags.replace(/[uvd]/g, '');
+    source = older(source);
+    try { return new make(source, plain); }
+    catch (e) { return new make(source.replace(/\(\?<[A-Za-z_$][\w$]*>/g, '('), plain.replace(/[^gim]/g, '')); }
+  }
+  var Native = window.RegExp;
+  lo.rx = function (source, flags) {
+    try { return new Native(source, flags); } catch (e) { }
+    try { return build(Native, source, flags); } catch (e2) { return /(?!)/g; }
+  };
+  lo.regex = function (win) {
+    try { new Native('.', 'u'); return; } catch (e) { }
+    function RegExp(source, flags) {
+      if (typeof source === 'string' && typeof flags === 'string' && /[uvd]/.test(flags)) return build(Native, source, flags);
+      if (typeof source === 'string' && /\(\?<[=!]/.test(source)) return build(Native, source, flags === undefined ? '' : String(flags));
+      if (!(this instanceof RegExp) && flags === undefined && source instanceof Native) return source;
+      return flags === undefined ? new Native(source) : new Native(source, flags);
+    }
+    RegExp.prototype = Native.prototype;
+    try { Object.defineProperty(Native.prototype, 'constructor', { value: RegExp, writable: true, configurable: true }); } catch (e) { }
+    ['$1', '$2', '$3', '$4', '$5', '$6', '$7', '$8', '$9', 'lastMatch', '$&'].forEach(function (n) { Object.defineProperty(RegExp, n, { get: function () { return Native[n]; }, configurable: true }); });
+    if (typeof Symbol === 'function' && Symbol.species) try { Object.defineProperty(RegExp, Symbol.species, { get: function () { return this; }, configurable: true }); } catch (e) { }
+    win.RegExp = RegExp;
+  };
+
+  /* ---- selectors ---- */
+  /* Splits at commas outside of brackets and quotes. */
+  function list(s) {
+    var parts = [], depth = 0, quote = '', start = 0;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charAt(i);
+      if (c === '\\') { i++; continue; }
+      if (quote) { if (c === quote) quote = ''; continue; }
+      if (c === '"' || c === "'") quote = c;
+      else if (c === '(' || c === '[') depth++;
+      else if (c === ')' || c === ']') depth--;
+      else if (c === ',' && !depth) { parts.push(s.slice(start, i)); start = i + 1; }
+    }
+    parts.push(s.slice(start));
+    return parts;
+  }
+  function closing(s, open) { for (var i = open, depth = 0; i < s.length; i++) { var c = s.charAt(i); if (c === '(') depth++; else if (c === ')' && !--depth) return i; } return -1; }
+  /* One selector for each choice in :is() and :where(). */
+  function choices(s) {
+    var m = /:(is|where|-webkit-any|matches)\(/.exec(s);
+    if (!m) return [s];
+    var open = m.index + m[0].length - 1, end = closing(s, open), out = [];
+    if (end < 0) return [s];
+    list(s.slice(open + 1, end)).forEach(function (choice) {
+      choice = choice.replace(/^\s+|\s+$/g, '');
+      var before = s.slice(0, m.index), after = s.slice(end + 1);
+      /* "a:is(b)" can only match when the names agree, ".x:is(b)" is "b.x". */
+      var tag = /^[a-z][\w-]*/i.exec(choice), last = /[^\s>+~]*$/.exec(before)[0];
+      if (tag && last) {
+        var own = /^[a-z][\w-]*/i.exec(last);
+        if (own && own[0].toLowerCase() !== tag[0].toLowerCase()) return;
+        before = before.slice(0, before.length - last.length) + (own ? last : tag[0] + last.replace(/^\*/, ''));
+        choice = choice.slice(tag[0].length);
+      }
+      if (out.length < 200) out = out.concat(choices(before + choice + after));
+    });
+    return out;
+  }
+  function not(s) {
+    for (var from = 0, at; (at = s.indexOf(':not(', from)) >= 0;) {
+      var end = closing(s, at + 4);
+      if (end < 0) break;
+      /* The old :not() takes a single simple selector. */
+      var with_ = [].concat.apply([], list(s.slice(at + 5, end)).map(choices)).map(function (x) { return x.replace(/^\s+|\s+$/g, ''); })
+        .filter(function (x) { return /^([a-z][\w-]*|\*|[.#][\w-]+|\[[^\]]*\]|:[\w-]+(\([^()]*\))?)$/i.test(x); }).map(function (x) { return ':not(' + x + ')'; }).join('');
+      s = s.slice(0, at) + with_ + s.slice(end + 1);
+      from = at + with_.length;
+    }
+    return s;
+  }
+  /* Selectors that Internet Explorer does not know would throw and stop the whole script. */
+  lo.soften = function (s) {
+    var parts = [];
+    list(String(s)).forEach(function (p) {
+      choices(not(p)).forEach(function (x) {
+        x = x.replace(/:scope\s*>?\s*/g, '').replace(/:(focus-visible|focus-within|modal|popover-open|fullscreen|user-invalid)/g, ':focus').replace(/\s+[is]\]/gi, ']');
+        if (x.replace(/\s/g, '') && x.indexOf(':has(') < 0) parts.push(x);
+      });
+    });
+    return parts.join(',') || 'lo-nothing';
+  };
+})();

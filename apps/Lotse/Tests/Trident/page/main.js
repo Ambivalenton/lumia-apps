@@ -50,6 +50,8 @@ window.styleCheck = id => {
   await test('svg classList', () => { const g = document.getElementById('sg'); g.classList.add('b', 'c'); return g.getAttribute('class') === 'a b c'; });
   await test('closest and matches', () => document.querySelector('#nested').closest('#nestBox') !== null && document.querySelector('h1').matches(':is(h1, h2)'));
   await test('regex', () => /(?<y>\d+)-(?<m>\d+)/u.exec('2026-12').groups.m === '12' && /\p{L}+/u.test('äö'));
+  await test('regex constructor', () => new RegExp('^\\p{L}+$', 'u').test('äö') && 'a1b2'.replace(new RegExp('(\\d)', 'g'), '<$1>') === 'a<1>b<2>' && 'a,b'.split(new RegExp(',')).length === 2 && /x/ instanceof RegExp);
+  await test('Proxy', () => { const log = [], raw = { a: 1 }, p = new Proxy(raw, { get: (t, k, r) => { log.push(k); return Reflect.get(t, k, r); }, set: (t, k, v, r) => Reflect.set(t, k, v * 2, r) }); p.a = 4; return raw.a === 8 && p.a === 8 && log.join() === 'a'; });
   await test('iterators', () => { const [a, ...rest] = new Set([1, 2, 3]); return a === 1 && rest.length === 2 && Object.fromEntries(new Map([['x', 1]])).x === 1; });
   await test('Intl', () => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(1.5).includes('€'));
   await test('MutationObserver order', async () => { let n = 0; queueMicrotask(() => n++); await null; await null; return n === 1; });

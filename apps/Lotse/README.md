@@ -8,13 +8,23 @@ Ein Browser für Windows Phone 8.1. Er zeigt Seiten mit der eingebauten Internet
 | `Core/AdBlock.cs` | Filterlisten im EasyList-Format |
 | `Core/Html.cs`, `Page.cs`, `Css.cs` | Schreiben Seiten um: CSS-Variablen, Grid, verschachtelte Regeln und mehr |
 | `Web/compiler.js` | Übersetzt heutiges JavaScript mit TypeScript nach ES5 |
+| `Web/language.js` | Ersatz für `Proxy`, neue reguläre Ausdrücke und Selektoren |
 | `Web/shim.js` | Ergänzt fehlende Browserfunktionen wie `fetch`, Module und `history` |
 | `Core/Engine.cs` | Beantwortet jede Anfrage der Seite. Die Engine geht nie selbst ins Netz, außer in der Darstellung „Original“ |
+| `Core/Chat.cs`, `App/ChatView.cs` | KI-Chat mit Claude, ChatGPT, Gemini und Mistral über deren API, dazu Aufträge an Claude Code |
 | `App/` | Die eigentliche App: Tabs, Menü, Downloads, Dateien, Diagnose |
 | `Assets/lite.txt` | Seiten mit leichter Ausgabe. Eine Zeile ergänzt eine weitere Seite |
 
+## KI-Chat
+
+Die Webseiten der KI-Anbieter prüfen, ob der Browser aktuell ist. claude.ai lässt die alte Engine deshalb nicht hinein. Der eingebaute Chat braucht stattdessen einen API-Schlüssel des Anbieters. Die Nutzung wird getrennt von einem Abo abgerechnet. Schlüssel liegen im Tresor des Handys.
+
+„Auftrag an Claude“ startet eine geplante Aufgabe von Claude Code über ihren [API-Auslöser](https://code.claude.com/docs/en/routines). Ihr gespeicherter Auftrag muss sagen, dass sie die Anweisung im Block `routine-fire-payload` ausführen soll. Die Funktion ist bei Anthropic noch eine Vorschau.
+
 ## Grenzen
 
+- Seiten hinter einer Bot-Prüfung wie der von Cloudflare gehen oft nicht.
+- `Proxy` ist nur nachgebildet: Eigenschaften, die später dazukommen, und Listen bemerkt er nicht.
 - AVIF-Bilder, WebAssembly und kopiergeschützte Videos gehen nicht.
 - Das erste Öffnen großer Seiten dauert, weil ihre Skripte erst übersetzt werden. Danach liegen sie im Zwischenspeicher.
 - Nicht fürs Online-Banking. Die Engine des Handys bekommt keine Sicherheitsupdates mehr.

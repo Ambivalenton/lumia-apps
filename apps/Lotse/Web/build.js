@@ -15,7 +15,7 @@ const small = async code => (await minify(code, { ecma: 5, ie8: false, safari10:
     'if(!window.ResizeObserver)window.ResizeObserver=ResizeObserver;',
     lib('@webcomponents/custom-elements/custom-elements.min.js'), await small(lib('tslib/tslib.js'))
   ].join('\n;'));
-  write('shim.js', await small(own('shim.js')));
+  write('shim.js', await small(own('language.js') + '\n' + own('shim.js')));
   write('page.css', own('page.css'));
   write('compiler.js', await small(own('compiler.js')));
   for (const f of ['compiler.html', 'probe.html']) write(f, own(f));
