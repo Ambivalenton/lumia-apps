@@ -3,6 +3,7 @@
 Apps für das Lumia 1020 mit Windows Phone 8.1. Jeder Push mit Änderungen an den Apps oder am Build baut alle Apps unter `apps/`. Auf `main` landen die Pakete danach als Release.
 
 - [Lotse](apps/Lotse/README.md): Browser mit Adblocker, KI-Kacheln und Dateibrowser (`Lotse.appx`)
+- [Suchtaste](apps/Suchtaste/README.md): legt die Suchtaste des Handys auf Lotse (`Suchtaste.appx`)
 - HalloLumia: kleine Test-App für die erste Übertragung (`HalloLumia.xap`)
 
 ## Aufs Handy bringen
@@ -23,3 +24,4 @@ Direkt am Handy: [CMD Injector (WP8)](https://github.com/fadilfadz01/CMD.Injecto
 - `pc/Install-App.ps1` überträgt eine App vom PC aufs Handy.
 - `ci/Build-Apps.ps1` setzt die Versionsnummer und baut die `.xap`-Apps.
 - `ci/Build-Lotse.ps1` baut den Browser.
+- `ci/Build-Suchtaste.ps1` testet und baut die App für die Suchtaste.

@@ -1,0 +1,134 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Microsoft.Win32;
+
+namespace Suchtaste
+{
+    /// <summary>Switches on and off against the registry and the files of the build machine, which has none of these paths itself.</summary>
+    static class Test
+    {
+        const string Machine = @"SYSTEM\SearchMaps\Configuration", Providers = @"Software\Microsoft\Internet Explorer\SearchProviders";
+        const string Data = @"C:\Data\SharedData", Folder = Data + @"\BingConfiguration";
+        const string File81 = "\uFEFF<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<Locale name=\"de-DE\">\r\n<SearchEnabled type=\"bool\" value=\"true\" />\r\n<BingMapSearchEnabled value=\"true\" type=\"bool\" />\r\n<A value=\"Säfte\" /></Locale>";
+        static int failed;
+
+        static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok    " : "FAIL  ") + what); if (!ok) failed++; }
+
+        static string State()
+        {
+            var text = new StringBuilder();
+            Action<RegistryKey> dump = null;
+            dump = key =>
+            {
+                if (key == null) return;
+                foreach (var name in key.GetValueNames().OrderBy(n => n)) text.AppendLine(key.Name + "|" + name + "|" + key.GetValueKind(name) + "|" + key.GetValue(name));
+                foreach (var name in key.GetSubKeyNames()) { text.AppendLine(key.Name + "\\" + name); using (var sub = key.OpenSubKey(name)) dump(sub); }
+            };
+            using (var key = Registry.LocalMachine.OpenSubKey(Machine)) dump(key);
+            using (var key = Registry.CurrentUser.OpenSubKey(Providers)) dump(key);
+            foreach (var dir in new[] { Data, Switcher.SystemFolder })
+                foreach (var file in Directory.GetFiles(dir, "*", SearchOption.AllDirectories).OrderBy(f => f)) text.AppendLine(file + "|" + Convert.ToBase64String(File.ReadAllBytes(file)));
+            return text.ToString();
+        }
+
+        static void Clean()
+        {
+            Registry.LocalMachine.DeleteSubKeyTree(@"SYSTEM\SearchMaps", false);
+            Registry.CurrentUser.DeleteSubKeyTree(Providers, false);
+            foreach (var dir in new[] { @"C:\Data", Path.GetDirectoryName(Switcher.SystemFolder) }) if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+
+        /// <param name="used">Like a phone that has already fetched region files from Bing.</param>
+        static void Phone(bool used)
+        {
+            Clean();
+            Directory.CreateDirectory(Switcher.SystemFolder);
+            Directory.CreateDirectory(Data);
+            foreach (var name in new[] { "de-DE", "hsb-DE", "de-AT", "en-US" }) File.WriteAllText(Switcher.SystemFolder + "\\BingConfiguration_" + name + ".xml", File81, new UTF8Encoding(false));
+            using (var key = Registry.LocalMachine.CreateSubKey(Machine))
+            {
+                key.SetValue("BingConfigurationStorageFolder", Folder);
+                key.SetValue("SafeSearch", 1);
+                if (used) key.SetValue("IfConfigurationStorageBaseBuilt", 1);
+            }
+            if (!used) return;
+            Directory.CreateDirectory(Folder);
+            File.WriteAllText(Folder + "\\BingConfiguration_de-DE.xml", File81.Replace("Säfte", "Neuer"), new UTF8Encoding(false));
+            using (var key = Registry.CurrentUser.CreateSubKey(Providers)) key.SetValue("DefaultProvider", "");
+        }
+
+        static void Round(bool used)
+        {
+            Console.WriteLine(used ? "-- used phone" : "-- fresh phone");
+            Phone(used);
+            string before = State();
+            var s = new Switcher("DE");
+            Check(s.Problems().Count == 0, "no problems: " + string.Join("; ", s.Problems()));
+            s.Report();
+            Check(!s.IsOn && !Switcher.HasBackup && State() == before, "looking changes nothing");
+
+            s.SwitchOn(0);
+            Check(s.IsOn && Switcher.HasBackup && s.Task == 0, "on");
+            using (var key = Registry.LocalMachine.OpenSubKey(Machine))
+            {
+                Check((string)key.GetValue("BingConfigurationStorageFolder") == Folder + "\\Suchtaste" && (int)key.GetValue("IfConfigurationStorageBaseBuilt") == 1, "folder set");
+                Check(key.GetValueKind("IfConfigurationStorageBaseBuilt") == RegistryValueKind.DWord, "number stored as number");
+            }
+            using (var key = Registry.CurrentUser.OpenSubKey(Providers)) Check((string)key.GetValue("DefaultProvider") == "Lotse", "provider set");
+            using (var key = Registry.CurrentUser.OpenSubKey(Providers + "\\Lotse")) Check((string)key.GetValue("AppUri") == "app://5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11/App?aktion=suche&q={searchTerms}", "address set");
+            string expected = (used ? File81.Replace("Säfte", "Neuer") : File81).Replace("<SearchEnabled type=\"bool\" value=\"true\"", "<SearchEnabled type=\"bool\" value=\"false\"");
+            Check(File.ReadAllBytes(Folder + "\\Suchtaste\\BingConfiguration_de-DE.xml").SequenceEqual(new UTF8Encoding(false).GetBytes(expected)), "only SearchEnabled changed, newest file used");
+            Check(Directory.GetFiles(Folder + "\\Suchtaste").Length == 2, "only files of the region");
+
+            s.SwitchOn(1);
+            Check(s.IsOn && s.Task == 1, "other start page");
+            File.WriteAllText(Folder + "\\Suchtaste\\BingConfiguration_de-DE.xml", File81);
+            Check(!s.IsOn && Switcher.HasBackup, "notices that Windows replaced the file");
+            s.SwitchOn(s.Task);
+            Check(s.IsOn, "on again");
+
+            s.SwitchOff();
+            string after = State();
+            // An empty key stays behind on a phone that had none, everything else is as before.
+            Check(after == before, "off restores everything" + (after == before ? "" : "\n" + before + "\n=>\n" + after));
+            Check(!Switcher.HasBackup && !Directory.Exists(Folder + "\\Suchtaste"), "nothing left");
+        }
+
+        static void Failure()
+        {
+            Console.WriteLine("-- failures");
+            Phone(true);
+            Check(new Switcher("XX").Problems().Count > 0, "unknown region is reported");
+            // A file in place of the folder makes the first step after the backup fail.
+            File.WriteAllText(Folder + "\\Suchtaste", "x");
+            string before = State();
+            string message = null;
+            try { new Switcher("DE").SwitchOn(0); } catch (Exception e) { message = e.Message; }
+            Check(message != null && message.Contains("zurückgesetzt"), "failure is reported: " + message);
+            Check(State() == before && !Switcher.HasBackup, "a failed switch leaves nothing behind");
+            Phone(true);
+            using (var key = Registry.LocalMachine.OpenSubKey(Machine, true))
+            {
+                var rules = key.GetAccessControl();
+                rules.AddAccessRule(new System.Security.AccessControl.RegistryAccessRule("Everyone", System.Security.AccessControl.RegistryRights.SetValue, System.Security.AccessControl.AccessControlType.Deny));
+                key.SetAccessControl(rules);
+            }
+            before = State();
+            var problems = new Switcher("DE").Problems();
+            Check(problems.Count == 1 && problems[0].Contains("Fehler 5"), "missing rights are reported: " + string.Join("; ", problems));
+            message = null;
+            try { new Switcher("DE").SwitchOn(0); } catch (Exception e) { message = e.Message; }
+            Check(message != null && State() == before, "without rights nothing is touched");
+        }
+
+        static int Main()
+        {
+            if (Environment.GetEnvironmentVariable("CI") != "true") { Console.WriteLine("Changes the registry, runs on the build machine only."); return 2; }
+            try { Round(false); Round(true); Failure(); } finally { Clean(); }
+            Console.WriteLine(failed == 0 ? "All passed" : failed + " failed");
+            return failed == 0 ? 0 : 1;
+        }
+    }
+}
