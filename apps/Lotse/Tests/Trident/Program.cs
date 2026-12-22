@@ -27,6 +27,7 @@ static class Program
     static WebBrowser view;
     static string root, output, local;
     static bool completed;
+    static readonly Queue<string> served = new Queue<string>();
     static string doing = "start";
     static readonly List<string> navigations = new List<string>();
 
@@ -38,8 +39,11 @@ static class Program
         Application.ThreadException += (o, e) => { Console.WriteLine("CRASH " + e.Exception); Environment.Exit(3); };
         new Thread(() =>
         {
-            Thread.Sleep(args[2] == "features" ? 120000 : 420000);
+            // A page whose script never ends cannot be stopped from outside, so one site too many ends the run.
+            started = Environment.TickCount;
+            while (Environment.TickCount - started < 120000) Thread.Sleep(500);
             Console.WriteLine("Out of time while: " + doing);
+            lock (served) foreach (var path in served) Console.WriteLine("    last " + path);
             Dump();
             if (platform != null) lock (platform.Messages) Console.WriteLine(string.Join("\n", platform.Messages.Take(40)));
             Environment.Exit(4);
@@ -101,6 +105,7 @@ static class Program
         {
             string first = ReadLine(stream), line, type = "";
             if (string.IsNullOrEmpty(first)) return;
+            if (dump) lock (served) { served.Enqueue(first.Split(' ')[1]); if (served.Count > 12) served.Dequeue(); }
             int length = 0;
             while (!string.IsNullOrEmpty(line = ReadLine(stream)))
             {
@@ -162,6 +167,18 @@ static class Program
     {
         if (!dump) return;
         engine.Save();
+        string main = "h_" + DiskStore.Hash(address);
+        if (!File.Exists(Path.Combine(platform.Folder, main)))
+        {
+            // Pages themselves are often not allowed to be kept.
+            try
+            {
+                var response = engine.Http.Send(new HttpRequest { Url = address, UseCache = false });
+                var head = Encoding.UTF8.GetBytes(response.Status + "\n" + response.Url + "\n0" + string.Concat(response.Headers.Where(h => h.Key.ToLowerInvariant() == "content-type").Select(h => "\n" + h.Key + "\t" + h.Value)));
+                File.WriteAllBytes(Path.Combine(platform.Folder, main), BitConverter.GetBytes(head.Length).Concat(head).Concat(response.Body).ToArray());
+            }
+            catch (Exception e) { Console.WriteLine("No page: " + e.Message); }
+        }
         foreach (var file in Directory.GetFiles(platform.Folder, "h_*"))
         {
             var packed = new MemoryStream();
@@ -171,10 +188,14 @@ static class Program
     }
 
     static bool dump;
+    static string address;
+    static volatile int started;
 
     static void Site(string name, string url)
     {
         dump = name.EndsWith("?");
+        address = url;
+        started = Environment.TickCount;
         name = name.TrimEnd('?');
         var mode = PageMode.Modern;
         if (name.EndsWith("!")) { mode = PageMode.Fast; name = name.TrimEnd('!') + "-schnell"; }

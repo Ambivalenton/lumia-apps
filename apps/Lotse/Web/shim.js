@@ -839,6 +839,13 @@
       for (i = list.length - 1; i >= 0; i--) if (list[i].readyState === 'interactive') return list[i];
       return null;
     });
+    /* The old engine insists on all arguments and wants the filter to be a function. */
+    ['createTreeWalker', 'createNodeIterator'].forEach(function (name) {
+      var create = doc[name];
+      def(doc, name, function (root, what, filter) {
+        return create.call(doc, root, what === undefined || what === null ? -1 : what, filter && typeof filter === 'object' ? function (n) { return filter.acceptNode(n); } : filter || null, false);
+      });
+    });
     var importNode = doc.importNode, cloneNode = N.cloneNode;
     def(doc, 'importNode', function (n, deep) { return importNode.call(doc, n, !!deep); });
     missing(doc, 'fonts', lo.events({ ready: Promise.resolve(), status: 'loaded', load: function () { return Promise.resolve([]); }, check: function () { return true; }, add: function () { }, forEach: function () { } }));

@@ -42,6 +42,10 @@ is('named group', old('(?<y>\\d+)-(?<m>\\d+)', 'u').exec('2026-12').groups.m, '1
 is('code point', old('\\u{1F600}+', 'u').test('😀😀'), true);
 is('escaped bracket', old('\\[\\p{Lu}\\]', 'u').test('[Ä]'), true);
 
+is('wide class', 'a😎b1'.replace(old('[\\u{1F600}-\\u{1F64F}\\d]', 'gu'), '_'), 'a_b_');
+is('wide class as text', 'a😎b🚀'.replace(old('[😀-🙏🚀]', 'gu'), '_'), 'a_b_');
+is('wide class with units', 'x😎'.replace(old('[\\ud83d\\ude00-\\ud83e\\udfff]', 'gu'), '_'), 'x_');
+is('not in wide class', 'a😎b🚀'.replace(old('[^😀-🙏\\p{L}]', 'gu'), '_'), 'a😎b_');
 is('is', lo.soften(':is(h1, h2) a'), 'h1 a,h2 a');
 is('is with class', lo.soften('.x:is(b, .c)'), 'b.x,.x.c');
 is('is other tag', lo.soften('a:is(a, button).y'), 'a.y');

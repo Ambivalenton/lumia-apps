@@ -283,7 +283,48 @@
     }
     return text;
   }
-  function older(source) {
+  function unit(n) { return '\\u' + ('000' + n.toString(16)).slice(-4); }
+  function high(n) { return 0xD800 + (n - 65536 >> 10); }
+  function low(n) { return 0xDC00 + (n - 65536 & 1023); }
+  /* A class with characters beyond 16 bits, like [\u{1F600}-\u{1F64F}x], becomes (?:\uD83D[\uDE00-\uDE4F]|[x]). Returns nothing when it has none. */
+  function wide(source, start) {
+    var i = start + 1, not = source.charAt(i) === '^', plain = '', pairs = [], last = null;
+    if (not) i++;
+    function next() {
+      var rest = source.slice(i, i + 12), m, n;
+      if ((m = /^\\u\{([0-9a-f]+)\}/i.exec(rest))) { i += m[0].length; return parseInt(m[1], 16); }
+      if ((m = /^\\u(d[89ab][0-9a-f]{2})\\u(d[c-f][0-9a-f]{2})/i.exec(rest))) { i += 12; return (parseInt(m[1], 16) - 0xD800) * 1024 + parseInt(m[2], 16) - 0xDC00 + 65536; }
+      if ((m = /^\\(?:u([0-9a-f]{4})|x([0-9a-f]{2}))/i.exec(rest))) { i += m[0].length; return parseInt(m[1] || m[2], 16); }
+      if ((m = /^\\[pP]\{[^}]*\}/.exec(source.slice(i))) || (m = /^\\[^]/.exec(rest))) { i += m[0].length; return m[0]; }
+      n = source.charCodeAt(i++);
+      if (n >= 0xD800 && n < 0xDC00 && source.charCodeAt(i) >= 0xDC00 && source.charCodeAt(i) < 0xE000) return (n - 0xD800) * 1024 + source.charCodeAt(i++) - 0xDC00 + 65536;
+      return n;
+    }
+    function text(n) { return typeof n === 'string' ? n : unit(n); }
+    while (i < source.length && source.charAt(i) !== ']') {
+      var from = next(), to = from;
+      if (typeof from === 'number' && source.charAt(i) === '-' && source.charAt(i + 1) !== ']') {
+        var back = i;
+        i++;
+        to = next();
+        if (typeof to !== 'number') { i = back; to = from; }
+      }
+      if (typeof from === 'string' || to < 65536) plain += text(from) + (to !== from ? '-' + text(to) : '');
+      else {
+        if (from < 65536) { plain += unit(from) + '-\\uffff'; from = 65536; }
+        var a = high(from), b = high(to);
+        if (a === b) pairs.push(unit(a) + '[' + unit(low(from)) + '-' + unit(low(to)) + ']');
+        else {
+          pairs.push(unit(a) + '[' + unit(low(from)) + '-\\udfff]', unit(b) + '[\\udc00-' + unit(low(to)) + ']');
+          if (b - a > 1) pairs.push('[' + unit(a + 1) + '-' + unit(b - 1) + '][\\udc00-\\udfff]');
+        }
+      }
+    }
+    if (!pairs.length) return null;
+    var any = pairs.join('|');
+    return { end: i, text: not ? '(?:(?!' + any + ')(?:[\\ud800-\\udbff][\\udc00-\\udfff]|[^\\udc00-\\udfff' + older('[' + plain + ']').slice(1) + '))' : '(?:' + any + (plain ? '|' + older('[' + plain + ']') : '') + ')' };
+  }
+  function older(source, unicode) {
     var out = '', inClass = false;
     for (var i = 0; i < source.length; i++) {
       var c = source.charAt(i), rest = source.slice(i), m;
@@ -298,8 +339,11 @@
         } else { m = [source.substr(i, 2)]; out += m[0]; }
         i += m[0].length - 1;
       } else if (inClass) { if (c === ']') inClass = false; out += c; }
-      else if (c === '[') { inClass = true; out += c; }
-      else if (rest.slice(0, 4) === '(?<=') { out += '(?:'; i += 3; }
+      else if (c === '[') {
+        var w = unicode && wide(source, i);
+        if (w) { out += w.text; i = w.end; continue; }
+        inClass = true; out += c;
+      } else if (rest.slice(0, 4) === '(?<=') { out += '(?:'; i += 3; }
       else if (rest.slice(0, 4) === '(?<!') { out += '(?!'; i += 3; }
       else out += c;
     }
@@ -308,7 +352,7 @@
   /* "make" is the constructor with named groups by core-js. */
   function build(make, source, flags) {
     var plain = flags.replace(/[uvd]/g, '');
-    source = older(source);
+    source = older(source, /[uv]/.test(flags));
     try { return new make(source, plain); }
     catch (e) { return new make(source.replace(/\(\?<[A-Za-z_$][\w$]*>/g, '('), plain.replace(/[^gim]/g, '')); }
   }

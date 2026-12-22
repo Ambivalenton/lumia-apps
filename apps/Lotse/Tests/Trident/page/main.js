@@ -22,6 +22,12 @@ window.styleCheck = id => {
   await test('dynamic import', async () => (await import('dir/lazy.js')).lazy);
   await test('inline script', () => window.earlyTitle === 'Prüfseite');
   await test('location', () => location.pathname === '/test/index.html' && window.location.search === '?q=1' && document.location.hash === '#frag' && document.URL === location.href);
+  await test('tree walker', () => { const w = document.createTreeWalker(document.body, 1, { acceptNode: n => n.id === 'link' ? 1 : 3 }); return w.nextNode().id === 'link' && !!document.createTreeWalker(document.body).nextNode(); });
+  await test('wide class', () => 'a😎b'.replace(/[😀-🙏]/gu, '_') === 'a_b');
+  await test('function from text', () => new Function('a', 'return (b => a + b)(1)')(2) === 3);
+  await test('async function from text', async () => (await new (Object.getPrototypeOf(async function () { }).constructor)('o', 'with (o) { return await x }')({ x: Promise.resolve(4) })) === 4);
+  await test('list behind Proxy', () => { const raw = [1], log = [], p = new Proxy(raw, { set(t, k, v) { log.push(k); t[k] = v; return true; } }); p.push(2); return raw.length === 2 && p.length === 2 && log[0] === '1' && Array.isArray(p); });
+  await test('own names of functions', () => Object.getOwnPropertyNames(Symbol).map(n => Symbol[n]).length > 3);
   await test('URL', () => new URL('../x?a=1&b=ä', location.href).searchParams.get('b') === 'ä');
   await test('fetch text', async () => (await (await fetch('sub/add.js')).text()).includes('count++'));
   await test('fetch POST JSON', async () => { const r = await fetch('echo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ä: 1 }) }); const j = await r.json(); return r.ok && j.method === 'POST' && j.type === 'application/json' && j.body === '{"ä":1}'; });

@@ -630,7 +630,9 @@ namespace Lotse.Core.Script
             var inner = new Node(K.Func, new List<Node>()) { Flags = F.Arrow | F.Async, A = new Node(K.Block, new List<Node> { body }) };
             var with = new Node(K.With, new Node(K.Id, name)) { D = new Node(K.Return, new Node(K.Call, inner) { L = new List<Node>() }) };
             var outer = new Node(K.Func, new List<Node> { new Node(K.Id, name) }) { Flags = F.Arrow, A = new Node(K.Block, new List<Node> { with }) };
-            return new Node(K.Expr, new Node(K.Await, new Node(K.Call, outer) { L = new List<Node> { target } }));
+            var last = body;
+            while (last.T == K.Block && last.L.Count > 0) last = last.L[last.L.Count - 1];
+            return new Node(last.T == K.Return ? K.Return : K.Expr, new Node(K.Await, new Node(K.Call, outer) { L = new List<Node> { target } }));
         }
 
         Node Arrow(List<Node> parameters, bool async)

@@ -1215,7 +1215,15 @@ namespace Lotse.Core
                 return;
             }
             if (columns == null || columns == "none") { if (y > 0) Emit(text, each(">*+*"), "margin-top:" + Num(y) + "px"); return; }
-            if (Get(rule, "grid-template-areas", local) != null || columns.Contains("[") || columns.Contains("subgrid")) return;
+            string areas = Get(rule, "grid-template-areas", local);
+            if (areas != null && areas.Count(c => c == '"' || c == '\'') == 2)
+            {
+                // A single row of named places, mostly a button with a picture beside its text.
+                Emit(text, each(""), "display:" + (display == "inline-grid" ? "inline-flex" : "flex") + (x > 0 ? "" : ";flex-wrap:nowrap"));
+                if (x > 0) Emit(text, each(">*+*"), "margin-left:" + Num(x) + "px");
+                return;
+            }
+            if (areas != null || columns.Contains("[") || columns.Contains("subgrid")) return;
 
             var tracks = new List<string>();
             foreach (var part in SplitSpaces(columns))
