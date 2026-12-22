@@ -1,5 +1,5 @@
 # Name=Adresse; ein ! hinter dem Namen lädt die Seite im Schnellmodus, ein ? schreibt alles Geladene ins Protokoll
-wikipedia!?=https://de.wikipedia.org/wiki/Nokia_Lumia_1020
+wikipedia!=https://de.wikipedia.org/wiki/Nokia_Lumia_1020
 wikipedia=https://de.wikipedia.org/wiki/Windows_Phone
 duckduckgo!=https://duckduckgo.com/?q=windows+phone+8.1
 google=https://www.google.de/search?q=windows+phone
@@ -25,6 +25,6 @@ claude=https://claude.ai/login
 chatgpt=https://chatgpt.com/
 mistral=https://chat.mistral.ai/chat
 osm=https://www.openstreetmap.org/
-bing!?=https://www.bing.com/search?setlang=de&q=windows+phone
-brave!?=https://search.brave.com/search?q=windows+phone
+bing!=https://www.bing.com/search?setlang=de&q=windows+phone
+brave!=https://search.brave.com/search?q=windows+phone
 yahoo!=https://de.search.yahoo.com/search?p=windows+phone

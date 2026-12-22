@@ -1145,6 +1145,8 @@ namespace Lotse.Core
                     else if (lower == "inline-grid") value = "inline-block";
                     else if (lower == "flow-root" || lower == "contents") value = "block";
                 }
+                // This engine skips animations without duration, also when their last picture should stay.
+                else if (name.EndsWith("animation-duration") && (lower == "0s" || lower == "0ms")) value = "1ms";
                 else if (name == "position" && lower == "sticky") value = "relative";
                 else if ((name == "width" || name == "height" || name == "min-width" || name == "max-width" || name == "min-height" || name == "max-height") &&
                          (lower.Contains("-content") || lower.Contains("fill-available") || lower == "stretch"))

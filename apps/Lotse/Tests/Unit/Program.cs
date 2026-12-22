@@ -72,6 +72,7 @@ static class Program
         Is("mask fade", Convert("a{mask-image:linear-gradient(red,blue);color:red}"), "a{color:red;}");
         Is("not supported", Convert("@supports not (mask-image:none){a{color:red}}"), "a{color:red;}");
         Is("not known", Convert("@supports not (display:grid){a{color:red}}"), "");
+        Is("no duration", Convert("a{animation-duration:0s}"), "a{animation-duration:1ms;}");
         Has("one row of areas", Convert("a{display:inline-grid;grid-template-areas:\"i t\";grid-template-columns:min-content 1fr}"), "a{display:inline-flex");
         Is("only WOFF2", Convert("@font-face{font-family:x;src:url(a.woff2) format('woff2')}"), "@font-face{font-family:x;src:url(\"M:https://e.org/s/a.woff2\") format(\"truetype\");}");
         Is("WOFF2 and WOFF", Convert("@font-face{src:local('x'),url(a.woff2)format('woff2'),url(a.woff)format('woff')}"), "@font-face{src:local('x'),url(\"M:https://e.org/s/a.woff\")format('woff');}");
