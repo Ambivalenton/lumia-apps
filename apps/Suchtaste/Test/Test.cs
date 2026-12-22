@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Security.AccessControl;
 using System.Text;
 using Microsoft.Win32;
 
@@ -109,18 +110,25 @@ namespace Suchtaste
             Check(message != null && message.Contains("zurückgesetzt"), "failure is reported: " + message);
             Check(State() == before && !Switcher.HasBackup, "a failed switch leaves nothing behind");
             Phone(true);
-            using (var key = Registry.LocalMachine.OpenSubKey(Machine, true))
-            {
-                var rules = key.GetAccessControl();
-                rules.AddAccessRule(new System.Security.AccessControl.RegistryAccessRule("Everyone", System.Security.AccessControl.RegistryRights.SetValue, System.Security.AccessControl.AccessControlType.Deny));
-                key.SetAccessControl(rules);
-            }
+            Deny(true);
             before = State();
             var problems = new Switcher("DE").Problems();
             Check(problems.Count == 1 && problems[0].Contains("Fehler 5"), "missing rights are reported: " + string.Join("; ", problems));
             message = null;
             try { new Switcher("DE").SwitchOn(0); } catch (Exception e) { message = e.Message; }
             Check(message != null && State() == before, "without rights nothing is touched");
+            Deny(false); // or the cleanup could not delete the key
+        }
+
+        static void Deny(bool on)
+        {
+            var rule = new RegistryAccessRule("Everyone", RegistryRights.SetValue, AccessControlType.Deny);
+            using (var key = Registry.LocalMachine.OpenSubKey(Machine, RegistryKeyPermissionCheck.ReadWriteSubTree, RegistryRights.ReadPermissions | RegistryRights.ChangePermissions))
+            {
+                var rules = key.GetAccessControl();
+                if (on) rules.AddAccessRule(rule); else rules.RemoveAccessRule(rule);
+                key.SetAccessControl(rules);
+            }
         }
 
         static int Main()
