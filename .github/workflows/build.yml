@@ -2,6 +2,7 @@ name: Build
 
 on:
   push:
+    paths: ['apps/**', 'ci/**', '.github/workflows/**']
   workflow_dispatch:
 
 permissions:
