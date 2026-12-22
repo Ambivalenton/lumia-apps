@@ -109,7 +109,8 @@
       Object.defineProperty(this, '__lo', { value: { old: old, zone: known, name: known ? known.name : zone || local(), opts: opts, locale: l } });
       Object.defineProperty(this, 'format', { value: function (d) { return text(self, d); }, configurable: true, writable: true });
     }
-    function clean(s) { return s.replace(/[\u200e\u200f]/g, ''); }
+    /* Programs split the text at the comma between date and time, which the old engine leaves out. */
+    function clean(s) { return s.replace(/[\u200e\u200f]/g, '').replace(/(\d) (?=\d{1,2}:\d\d)/, '$1, '); }
     function text(f, d) {
       var t = d === undefined ? Date.now() : +new Date(d), x = f.__lo;
       if (isNaN(t)) throw new RangeError('Invalid time value');
