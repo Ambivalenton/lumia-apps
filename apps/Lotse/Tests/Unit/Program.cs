@@ -68,6 +68,10 @@ static class Program
         Is("var missing", Convert("a{color:var(--c)}"), "");
         Is("var loop", Convert(":root{--a:var(--b);--b:var(--a)}a{margin:var(--a)}"), "");
         Has("var variant", Convert(".btn{color:var(--c)}.btn-red{--c:red}"), ".btn-red.btn{color:red;}");
+        Is("mask", Convert("a{background-color:red;-webkit-mask-image:url(i.svg);mask-image:url(i.svg);mask-size:20px}").Replace("!important", ""), "a{background-color:red;background-color:transparent;background-image:url(\"M:https://e.org/s/i.svg\");background-size:20px;}");
+        Is("mask fade", Convert("a{mask-image:linear-gradient(red,blue);color:red}"), "a{color:red;}");
+        Is("not supported", Convert("@supports not (mask-image:none){a{color:red}}"), "a{color:red;}");
+        Is("not known", Convert("@supports not (display:grid){a{color:red}}"), "");
         Has("one row of areas", Convert("a{display:inline-grid;grid-template-areas:\"i t\";grid-template-columns:min-content 1fr}"), "a{display:inline-flex");
         Is("only WOFF2", Convert("@font-face{font-family:x;src:url(a.woff2) format('woff2')}"), "@font-face{font-family:x;src:url(\"M:https://e.org/s/a.woff2\") format(\"truetype\");}");
         Is("WOFF2 and WOFF", Convert("@font-face{src:local('x'),url(a.woff2)format('woff2'),url(a.woff)format('woff')}"), "@font-face{src:local('x'),url(\"M:https://e.org/s/a.woff\")format('woff');}");
@@ -200,6 +204,14 @@ static class Program
         Is("search refused", SearchEngine.Refused(sorry) + SearchEngine.Query(sorry), "Truewindows+phone");
         Is("search other", SearchEngine.Of("https://de.search.yahoo.com/search?p=x").Id, "yahoo");
         Is("no search", SearchEngine.Of("https://www.google.de/maps?q=x") ?? SearchEngine.Of("https://example.com/?q=x"), null);
+        Is("key", SearchEngine.FromOutside("lotse:suche"), "");
+        Is("key words", SearchEngine.FromOutside("lotse:suche?q=a+b%26c"), "a%20b%26c");
+        Is("key app", SearchEngine.FromOutside("app://{5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11}/App?aktion=suche&amp;q="), "");
+        Is("key app words", SearchEngine.FromOutside("?aktion=suche&q=nokia%20lumia"), "nokia%20lumia");
+        Is("key bare", SearchEngine.FromOutside("aktion=suche&q=x"), "x");
+        Is("key odd", SearchEngine.FromOutside("aktion=suche&q=100%"), "100%25");
+        Is("key placeholder", SearchEngine.FromOutside("aktion=suche&q={searchTerms}"), "");
+        Is("key other", SearchEngine.FromOutside("aktion=anders&q=x"), null);
         foreach (var e in SearchEngine.All) Is("search " + e.Id, SearchEngine.Of(e.Prefix + "x%26y").Id + SearchEngine.Query(e.Prefix + "x%26y"), e.Id + "x%26y");
         Is("reddit", l.For("https://www.reddit.com/r/windowsphone/"), "https://old.reddit.com/r/windowsphone/");
         Is("none", l.For("https://heise.de/"), null);

@@ -370,7 +370,7 @@ namespace Lotse.Core
         {
             // Everything this class can translate counts as supported.
             string c = condition.Trim().ToLowerInvariant();
-            if (c.StartsWith("not ") || c.StartsWith("not(")) return false;
+            if (c.StartsWith("not ") || c.StartsWith("not(")) return !Supports(c.Substring(3));
             foreach (var no in new[] { "backdrop-filter", "-moz-appearance", "-webkit-hyphens", "subgrid", "animation-timeline", "selector(", "view-transition", "anchor-name", "font-variation-settings", "mask-image", "sticky" })
                 if (c.Contains(no)) return false;
             return true;
@@ -1109,9 +1109,28 @@ namespace Lotse.Core
             var body = new StringBuilder();
             // Text filled with a picture is not possible; without this it would be invisible.
             bool filled = rule.Decls.Any(d => d.Name.EndsWith("background-clip") && d.Value.Trim() == "text");
+            // Icons cut out of a coloured box: without masks the box would show as a square, so the shape itself is drawn.
+            bool masked = false;
             foreach (var d in rule.Decls)
             {
                 string name = d.Name, value = d.Value;
+                if (name.StartsWith("-webkit-mask")) name = name.Substring(8);
+                if (name.StartsWith("mask"))
+                {
+                    if (name == "mask" || name == "mask-image")
+                    {
+                        string shape = Resolve(value, local, rule.Media, 0);
+                        if (masked || shape == null || shape.IndexOf("url(", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        if (!masked) body.Append("background-color:transparent!important;");
+                        masked = true;
+                        name = name == "mask" ? "background" : "background-image";
+                        value = shape;
+                        if (name == "background") { Append(body, name, FixUrls(Value(value) ?? value, sheetUrl, name, url) , false); body.Append("background-color:transparent!important;"); continue; }
+                    }
+                    else if (name == "mask-size" || name == "mask-position" || name == "mask-repeat") name = "background" + name.Substring(4);
+                    else continue;
+                }
+                else if (masked && name == "background-color") continue;
                 if (filled && (name == "color" || name.Contains("background"))) continue;
                 if (name.StartsWith("--") || value == "" || name[0] == '*' || name[0] == '_') continue;
                 if (name.StartsWith("grid") || name == "gap" || name == "row-gap" || name == "column-gap" || name == "aspect-ratio" || name == "container-type" || name == "content-visibility") continue;

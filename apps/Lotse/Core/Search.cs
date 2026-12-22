@@ -49,6 +49,21 @@ namespace Lotse.Core
             return found == null || found.Length == name.Length + 1 ? null : found.Substring(name.Length + 1);
         }
 
+        /// <summary>
+        /// Reads a start from outside: lotse:suche?q=words, or aktion=suche&amp;q=words as the app for the search key
+        /// sends it, with or without an address in front. Null: not a search. Empty: open the search field.
+        /// </summary>
+        public static string FromOutside(string text)
+        {
+            text = (text ?? "").Replace("&amp;", "&");
+            if (!text.StartsWith("lotse:suche", StringComparison.OrdinalIgnoreCase) && text.IndexOf("aktion=suche", StringComparison.OrdinalIgnoreCase) < 0) return null;
+            string words = Parameter("?" + text.Substring(text.IndexOf('?') + 1), "q");
+            if (words == null || words == "{searchTerms}") return "";
+            words = words.Replace('+', ' ');
+            try { words = Uri.UnescapeDataString(words); } catch (FormatException) { }
+            return Uri.EscapeDataString(words.Trim());
+        }
+
         /// <summary>Google asks for a proof that a human is searching.</summary>
         public static bool Refused(string url) { return Google(Urls.Host(url)) && Path(url).StartsWith("/sorry/"); }
     }
