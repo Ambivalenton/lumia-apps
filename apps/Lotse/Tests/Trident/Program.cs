@@ -34,6 +34,7 @@ static class Program
     static WebBrowser view;
     static string root, output, local;
     static bool completed;
+    static string doing = "start";
     static readonly List<string> navigations = new List<string>();
 
     /// <summary>The compiler page in a second, invisible browser, as in the app.</summary>
@@ -86,6 +87,16 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        // Without this, Windows shows a dialog that nobody can close.
+        AppDomain.CurrentDomain.UnhandledException += (o, e) => { Console.WriteLine("CRASH " + e.ExceptionObject); Environment.Exit(3); };
+        Application.ThreadException += (o, e) => { Console.WriteLine("CRASH " + e.Exception); Environment.Exit(3); };
+        new Thread(() =>
+        {
+            Thread.Sleep(args[2] == "features" ? 180000 : 480000);
+            Console.WriteLine("Out of time while: " + doing);
+            if (platform != null) lock (platform.Messages) Console.WriteLine(string.Join("\n", platform.Messages.Take(40)));
+            Environment.Exit(4);
+        }) { IsBackground = true }.Start();
         root = Path.GetFullPath(args[0]);
         output = Path.GetFullPath(args[1]);
         Directory.CreateDirectory(output);
@@ -151,12 +162,14 @@ static class Program
 
     static void Pump(Func<bool> until, int milliseconds)
     {
+        doing += " | waiting";
         var t = Stopwatch.StartNew();
         while (t.ElapsedMilliseconds < milliseconds && !until()) { Application.DoEvents(); Thread.Sleep(5); }
     }
 
     static string Eval(string code)
     {
+        doing = code.Substring(0, Math.Min(code.Length, 80));
         try { return Convert.ToString(view.Document.InvokeScript("eval", new object[] { code })); }
         catch (Exception e) { return "eval: " + e.Message; }
     }
@@ -167,11 +180,19 @@ static class Program
         {
             using (var g = Graphics.FromImage(b)) g.CopyFromScreen(view.PointToScreen(Point.Empty), Point.Empty, b.Size);
             b.Save(Path.Combine(output, name + ".png"), ImageFormat.Png);
+            // A small copy in the log, for places that cannot load the artifacts.
+            using (var small = new Bitmap(b, b.Width * 3 / 5, b.Height * 3 / 5))
+            using (var memory = new MemoryStream())
+            {
+                small.Save(memory, ImageFormat.Jpeg);
+                Console.WriteLine("@shot " + name + " " + Convert.ToBase64String(memory.ToArray()));
+            }
         }
     }
 
     static LoadResult Load(string url, PageMode mode)
     {
+        doing = "load " + url;
         var task = Task.Run(() => engine.Load(url, mode, null, null, null, false));
         Pump(() => task.IsCompleted, 45000);
         if (!task.IsCompleted) throw new TimeoutException();
@@ -259,6 +280,8 @@ static class Program
         }
         check("script errors", Eval("(__lo.errors||[]).join('; ')"), "");
         foreach (var x in new[] { "gridTwo|second grid item is beside the first", "varColor|colour from a variable", "variant|colour from a variant class", "nested|nested rule" }) check(x.Split('|')[1], Eval("window.styleCheck('" + x.Split('|')[0] + "')"), "ok");
+
+        check("WebP picture", Eval("document.getElementById('webp').naturalWidth"), "64");
 
         lock (navigations) navigations.Clear();
         Eval("document.getElementById('link').click()");

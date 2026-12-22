@@ -1,0 +1,28 @@
+# Lotse
+
+Ein Browser für Windows Phone 8.1. Er zeigt Seiten mit der eingebauten Internet-Explorer-11-Engine an, übernimmt aber alles drumherum selbst, damit heutige Seiten darin laufen:
+
+| Teil | Aufgabe |
+| --- | --- |
+| `Core/Tls.cs`, `Http.cs` | Eigenes TLS 1.2 mit aktuellen Mozilla-Zertifikaten, HTTP, Cookies, Zwischenspeicher |
+| `Core/AdBlock.cs` | Filterlisten im EasyList-Format |
+| `Core/Html.cs`, `Page.cs`, `Css.cs` | Schreiben Seiten um: CSS-Variablen, Grid, verschachtelte Regeln und mehr |
+| `Web/compiler.js` | Übersetzt heutiges JavaScript mit TypeScript nach ES5 |
+| `Web/shim.js` | Ergänzt fehlende Browserfunktionen wie `fetch`, Module und `history` |
+| `Core/Engine.cs` | Beantwortet jede Anfrage der Seite. Die Engine geht nie selbst ins Netz, außer in der Darstellung „Original“ |
+| `App/` | Die eigentliche App: Tabs, Menü, Downloads, Dateien, Diagnose |
+| `Assets/lite.txt` | Seiten mit leichter Ausgabe. Eine Zeile ergänzt eine weitere Seite |
+
+## Grenzen
+
+- AVIF-Bilder, WebAssembly und kopiergeschützte Videos gehen nicht.
+- Das erste Öffnen großer Seiten dauert, weil ihre Skripte erst übersetzt werden. Danach liegen sie im Zwischenspeicher.
+- Nicht fürs Online-Banking. Die Engine des Handys bekommt keine Sicherheitsupdates mehr.
+
+## Testen
+
+`.github/workflows/lotse-test.yml` prüft den Kern einzeln und zusammen mit der IE11-Engine von Windows, dazu echte Seiten aus `Tests/Trident/sites.txt` mit Bildschirmfotos. Die App selbst kann nur auf dem Handy laufen; dort hilft Menü > Diagnose.
+
+## Fremde Bestandteile
+
+BouncyCastle (MIT), WebP-Decoder nach golang.org/x/image (BSD), TypeScript (Apache 2.0), core-js (MIT), Readability (Apache 2.0), custom-elements (BSD), intersection-observer (W3C), resize-observer-polyfill (MIT), tslib (0BSD). Filterlisten: [EasyList, EasyList Germany, EasyPrivacy](https://easylist.to/) und Fanboy's Cookiemonster (GPLv3 oder CC BY-SA 3.0). Zertifikate: Mozilla über curl.se (MPL 2.0). Der Bau lädt alles von den Herstellern, im Repo liegt nur eigener Code.

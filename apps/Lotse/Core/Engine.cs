@@ -286,16 +286,13 @@ namespace Lotse.Core
                 bool avif = body.Length > 12 && body[4] == 'f' && body[5] == 't' && body[6] == 'y' && body[7] == 'p';
                 if (webp || avif)
                 {
-                    var picture = webp && DecodeImage != null ? DecodeImage(body) : null;
+                    var picture = webp ? WebP.ToPng(body) : null;
                     if (picture == null) { Platform.Log("Bildformat nicht unterstützt: " + url); return new LocalResponse { Status = 415 }; }
-                    return new LocalResponse { Body = picture, ContentType = "image/bmp" };
+                    return new LocalResponse { Body = picture, ContentType = "image/png" };
                 }
             }
             return new LocalResponse { Body = body, ContentType = type };
         }
-
-        /// <summary>Turns WebP into a format the old engine knows; null when not possible.</summary>
-        public Func<byte[], byte[]> DecodeImage;
 
         // ---- localStorage, kept per site by the app because all pages share one local address ----
 

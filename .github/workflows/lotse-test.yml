@@ -1,7 +1,7 @@
 name: Lotse tests
 on:
   push:
-    paths: ['apps/Lotse/**', 'ci/Get-LotseData.ps1', '.github/workflows/lotse-test.yml']
+    paths: ["apps/Lotse/Core/**", "apps/Lotse/Web/**", "apps/Lotse/Tests/**", "apps/Lotse/Assets/**", "ci/Get-LotseData.ps1", ".github/workflows/lotse-test.yml"]
   workflow_dispatch:
 permissions:
   contents: read

@@ -29,7 +29,7 @@ static class Program
     static int Main(string[] args)
     {
         root = args[0]; // apps/Lotse
-        Addresses(); Css(); HtmlParts(); Cookies(); Ads(); Lite(); Http(); Pages(); Scripts();
+        Addresses(); Css(); HtmlParts(); Cookies(); Ads(); Lite(); Pictures(); Http(); Pages(); Scripts();
         if (args.Contains("live")) Live();
         Console.WriteLine(passed + " passed, " + failed + " failed");
         return failed == 0 ? 0 : 1;
@@ -157,6 +157,27 @@ static class Program
         Is("page itself", a.Blocks("https://ads.net/", "https://ads.net/", ResourceKind.Document), false);
         Is("hide", a.HidingCss("https://www.news.de/", new[] { ".ad-box" }), "#promo{display:none!important}\n");
         Is("hide generic", a.HidingCss("https://b.de/", new[] { ".ad-box" }), ".ad-box{display:none!important}\n");
+    }
+
+    /// <summary>Expected: the first 16 digits of SHA-256 over the pixels (BGRA) as decoded by libwebp.</summary>
+    static void Pictures()
+    {
+        foreach (var sample in new[] { "lossy fb124b7c03e1d9fa", "alpha 656c9b4c84505c75", "lossless 8c99c2aae00d8d28", "palette f3d21b3af46e366d" })
+        {
+            var p = sample.Split(' ');
+            int w, h;
+            bool alpha;
+            var data = File.ReadAllBytes(Path.Combine(root, "Tests/Unit/webp", p[0] + ".webp"));
+            var pixels = WebP.Decode(data, out w, out h, out alpha);
+            var bytes = new byte[pixels.Length * 4];
+            Buffer.BlockCopy(pixels, 0, bytes, 0, bytes.Length);
+            Is("WebP " + p[0], System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).Substring(0, 16).ToLowerInvariant(), p[1]);
+            // Broken files must end in null, not in an exception or an endless loop.
+            var random = new Random(1);
+            for (int i = 0; i < 300; i++) { var broken = (byte[])data.Clone(); for (int k = 0; k < 4; k++) broken[random.Next(12, broken.Length)] = (byte)random.Next(256); WebP.ToPng(broken); }
+            WebP.ToPng(data.Take(data.Length / 2).ToArray());
+            passed++;
+        }
     }
 
     static void Lite()
