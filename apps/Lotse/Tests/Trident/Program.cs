@@ -17,7 +17,7 @@ using Microsoft.Win32;
 
 /// <summary>
 /// Runs the browser core with the Internet Explorer 11 engine of Windows, the desktop sibling of the engine in the
-/// phone. Usage: Trident.exe [apps/Lotse] [output folder] [features | name=address ...]
+/// phone. Usage: Trident.exe [apps/Lotse] [output folder] [features | probe | name=address ...]
 /// </summary>
 static class Program
 {
@@ -87,6 +87,7 @@ static class Program
 
         int bad = 0;
         if (args[2] == "features") bad = Features();
+        else if (args[2] == "probe") Probe();
         else foreach (var site in args.Skip(2)) Site(site.Substring(0, site.IndexOf('=')), site.Substring(site.IndexOf('=') + 1));
         return bad;
     }
@@ -189,6 +190,24 @@ static class Program
             using (var gz = new System.IO.Compression.GZipStream(packed, System.IO.Compression.CompressionMode.Compress)) { var data = File.ReadAllBytes(file); if (data.Length > 6000000 || data.Length < 10) continue; gz.Write(data, 0, data.Length); }
             Console.WriteLine("@file " + Path.GetFileName(file) + " " + Convert.ToBase64String(packed.ToArray()));
         }
+    }
+
+    /// <summary>Shows how a server answers to different browser names. Every address is asked once per name.</summary>
+    static void Probe()
+    {
+        var agents = new[] { HttpClient.DefaultUserAgent, "Mozilla/5.0 (Mobile; Windows Phone 8.1; Android 4.0; ARM; Trident/7.0; Touch; rv:11.0; IEMobile/11.0; NOKIA; Lumia 1020) like iPhone OS 7_0_3 Mac OS X AppleWebKit/537 (KHTML, like Gecko) Mobile Safari/537", "Lotse/1.0" };
+        foreach (var url in File.ReadAllLines(Path.Combine(root, "Tests/Trident/probe.txt")).Where(l => l.StartsWith("http")))
+            for (int a = 0; a < agents.Length; a++)
+                try
+                {
+                    started = Environment.TickCount;
+                    var r = engine.Http.Send(new HttpRequest { Url = url, UseCache = false, UserAgent = agents[a] });
+                    Console.WriteLine("@probe " + a + " " + r.Status + " " + r.Body.Length + " " + url + " -> " + r.Url);
+                    var packed = new MemoryStream();
+                    using (var gz = new System.IO.Compression.GZipStream(packed, System.IO.Compression.CompressionMode.Compress)) gz.Write(r.Body, 0, r.Body.Length);
+                    Console.WriteLine("@body " + Convert.ToBase64String(packed.ToArray()));
+                }
+                catch (Exception e) { Console.WriteLine("@probe " + a + " " + url + " " + e.GetBaseException().Message); }
     }
 
     static bool dump;
