@@ -23,10 +23,13 @@
   function utf8(text) { return unescape(encodeURIComponent(text.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|([^\uD800-\uDBFF]|^)[\uDC00-\uDFFF]/g, '$1\uFFFD'))); }
   function b64url(binary) { return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
   var anchor = doc.implementation.createHTMLDocument('').createElement('a');
+  /* The engine's own property, because the pages get another one below. */
+  var anchorHref = Object.getOwnPropertyDescriptor(HTMLAnchorElement.prototype, 'href');
+  function normal(url) { anchorHref.set.call(anchor, url); return anchorHref.get.call(anchor); }
   function resolve(link, base) {
     link = String(link).replace(/^\s+|\s+$/g, '');
     if (/^[a-z][a-z0-9+.\-]*:/i.test(link)) {
-      if (/^https?:/i.test(link)) { anchor.href = link; return anchor.href; }
+      if (/^https?:/i.test(link)) return normal(link);
       return link;
     }
     base = base || lo.base;
@@ -39,8 +42,7 @@
     else if (link.charAt(0) === '?') url = origin + path + link;
     else if (link.charAt(0) === '#') url = origin + path + (m[4] || '') + link;
     else url = origin + path.replace(/[^\/]*$/, '') + link;
-    anchor.href = url;
-    return anchor.href;
+    return normal(url);
   }
   lo.resolve = resolve;
   var localRoot = win.location.protocol + '//' + win.location.host;

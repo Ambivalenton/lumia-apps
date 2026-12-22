@@ -8,6 +8,7 @@ const small = async code => (await minify(code, { ecma: 5, ie8: false, safari10:
 (async () => {
   fs.mkdirSync(out, { recursive: true });
   const write = (name, text) => { fs.writeFileSync(path.join(out, name), text); console.log(name, Math.round(text.length / 1024) + ' KB'); };
+  write('core.js', lib('core-js-bundle/minified.js')); // for the compiler, which runs outside of pages
   write('polyfills.js', [
     lib('core-js-bundle/minified.js'), lib('intersection-observer/intersection-observer.js'),
     lib('resize-observer-polyfill/dist/ResizeObserver.js').replace('typeof module', 'typeof undefined'),

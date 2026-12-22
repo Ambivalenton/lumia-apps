@@ -16,7 +16,7 @@ function received(d) {
 function withoutWorker(reason) {
   if (worker && worker.slow) return;
   worker = { slow: true, postMessage: function (d) { setTimeout(function () { received(answer(d)); }, 0); } };
-  var files = ['typescript.js', 'compiler.js'];
+  var files = ['core.js', 'typescript.js', 'compiler.js'];
   (function next() {
     if (!files.length) { received({ id: 'ready', way: 'page ' + reason }); return; }
     var s = document.createElement('script');

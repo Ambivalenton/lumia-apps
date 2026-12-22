@@ -1,6 +1,6 @@
 /* Translates modern JavaScript to ES5 with the TypeScript compiler. Runs as a worker so the browser stays responsive. */
 var isWorker = typeof importScripts === 'function';
-if (isWorker) importScripts('typescript.js');
+if (isWorker) importScripts('core.js', 'typescript.js');
 var ts = self.ts || self.module.exports;
 
 function fitsAlready(source) {

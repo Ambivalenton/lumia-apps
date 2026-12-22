@@ -5,7 +5,7 @@ const sandbox = { console, module: undefined };
 sandbox.self = sandbox;
 const replies = [];
 sandbox.postMessage = m => replies.push(m);
-sandbox.importScripts = f => vm.runInContext(fs.readFileSync(path.join(web, f), 'utf8'), sandbox);
+sandbox.importScripts = (...files) => files.forEach(f => vm.runInContext(fs.readFileSync(path.join(web, f), 'utf8'), sandbox));
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(path.join(web, 'compiler.js'), 'utf8'), sandbox);
 const compile = (source, module) => { replies.length = 0; sandbox.onmessage({ data: { id: 1, source, module } }); const r = replies[0]; if (r.code === null) throw new Error(r.error); return r.code; };

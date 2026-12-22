@@ -62,7 +62,7 @@ if ($LASTEXITCODE -ne 0) { throw 'makeappx failed' }
 $check = "$out\check"
 & "$tools\makeappx.exe" unpack /p $appx /d $check /o /l | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'The package cannot be unpacked' }
-foreach ($file in 'Lotse.exe', 'BouncyCastle.Crypto.dll', 'resources.pri', 'AppxManifest.xml', 'web\shim.js', 'web\polyfills.js', 'web\typescript.js', 'web\compiler.js', 'web\compiler.html', 'web\probe.html', 'web\reader.js', 'web\page.css', 'web\lite.txt', 'web\roots.pem', 'web\filter-easylist.txt', 'web\filter-german.txt') {
+foreach ($file in 'Lotse.exe', 'BouncyCastle.Crypto.dll', 'resources.pri', 'AppxManifest.xml', 'web\shim.js', 'web\polyfills.js', 'web\core.js', 'web\typescript.js', 'web\compiler.js', 'web\compiler.html', 'web\probe.html', 'web\reader.js', 'web\page.css', 'web\lite.txt', 'web\roots.pem', 'web\filter-easylist.txt', 'web\filter-german.txt') {
     if (-not (Test-Path "$check\$file")) { throw "$file is missing in the package" }
 }
 Write-Host "Built Lotse.appx ($((Get-Item $appx).Length) bytes)"

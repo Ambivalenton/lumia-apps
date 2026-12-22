@@ -60,7 +60,7 @@ static class Program
         void Received(string text)
         {
             var p = text.Split(new[] { ' ' }, 3);
-            if (p[0] == "ready") { ready.Set(); return; }
+            if (p[0] == "ready") { Console.WriteLine("compiler " + text); ready.Set(); return; }
             if (p[0] == "broken") { Console.WriteLine("compiler " + text); return; }
             TaskCompletionSource<string> task;
             lock (waiting) if (!waiting.TryGetValue(p[1], out task)) return;
@@ -92,7 +92,7 @@ static class Program
         Application.ThreadException += (o, e) => { Console.WriteLine("CRASH " + e.Exception); Environment.Exit(3); };
         new Thread(() =>
         {
-            Thread.Sleep(args[2] == "features" ? 180000 : 480000);
+            Thread.Sleep(args[2] == "features" ? 120000 : 420000);
             Console.WriteLine("Out of time while: " + doing);
             if (platform != null) lock (platform.Messages) Console.WriteLine(string.Join("\n", platform.Messages.Take(40)));
             Environment.Exit(4);
@@ -130,6 +130,7 @@ static class Program
             lock (navigations) navigations.Add(url);
         };
         view.DocumentCompleted += (s, e) => { if (view.ReadyState == WebBrowserReadyState.Complete) completed = true; };
+        view.NewWindow += (s, e) => { e.Cancel = true; lock (navigations) navigations.Add("new window"); };
         engine.NavigationRequested += (p, url, body, type) => { lock (navigations) navigations.Add((body == null ? "" : "POST ") + url + (body == null ? "" : " " + Encoding.UTF8.GetString(body))); };
 
         int bad = 0;
