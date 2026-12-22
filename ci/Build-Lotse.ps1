@@ -12,6 +12,9 @@ if (-not (Test-Path "$xaml\Microsoft.Windows.UI.Xaml.CSharp.targets")) {
     $source = Get-ChildItem "$env:RUNNER_TEMP\vs-core" -Recurse -Filter Microsoft.Windows.UI.Xaml.CSharp.targets |
         Where-Object { $_.FullName -match 'v14\.0' } | Select-Object -First 1
     if (-not $source) { throw 'Targets for WinRT apps not found in the Visual Studio core package' }
+    Get-ChildItem "$env:RUNNER_TEMP\vs-core" -Recurse -Filter *Xaml*.targets | ForEach-Object { Write-Host $_.FullName }
+    Get-ChildItem "$env:RUNNER_TEMP\vs-core" -Recurse -Directory | Where-Object { $_.FullName -match 'WindowsXaml' } | ForEach-Object { Write-Host $_.FullName }
+    Get-ChildItem "$env:RUNNER_TEMP\wpsdk","$pf\MSBuild" -Recurse -Filter *Xaml* | ForEach-Object { Write-Host $_.FullName }
     New-Item -ItemType Directory -Force $xaml | Out-Null
     Copy-Item "$($source.DirectoryName)\*" $xaml -Recurse -Force
 }
