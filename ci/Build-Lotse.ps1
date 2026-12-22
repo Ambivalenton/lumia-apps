@@ -50,18 +50,10 @@ $xml.Save("$app\AppxManifest.xml")
 
 $tools = Get-ChildItem "$pf\Windows Kits\10\bin\*\x86\makepri.exe" |
     Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1 -ExpandProperty DirectoryName
-Get-ChildItem "$root\apps\HalloLumia" -Recurse -Include *.xml, *.pri | Where-Object { $_.FullName -match 'obj' } | ForEach-Object { # TODO
-    Write-Host $_.FullName
-    if ($_.Name -match 'priconfig') { Get-Content $_.FullName | Write-Host }
-    if ($_.Name -match 'pri$') { Write-Host ([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($_.FullName), 0, 8)) }
-}
-foreach ($v in '6.3.0', '8.1.0', '6.2.1', '10.0.0') {
-    (Get-Content "$lotse\App\priconfig.xml" -Raw).Replace('6.3.1', $v) | Set-Content "$out\p.xml"
-    & "$tools\makepri.exe" new /pr $app /cf "$out\p.xml" /mn "$app\AppxManifest.xml" /of "$out\$v.pri" /o | Out-Null
-    if (Test-Path "$out\$v.pri") { Write-Host "$v $([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$out\$v.pri"), 0, 8))" }
-}
 & "$tools\makepri.exe" new /pr $app /cf "$lotse\App\priconfig.xml" /mn "$app\AppxManifest.xml" /of "$app\resources.pri" /o
 if ($LASTEXITCODE -ne 0) { throw 'makepri failed' }
+$magic = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$app\resources.pri"), 0, 8)
+if ($magic -ne 'mrm_prif') { throw "The resource index is not made for Windows Phone: $magic" }
 $appx = "$root\dist\Lotse.appx"
 & "$tools\makeappx.exe" pack /d $app /p $appx /o /l
 if ($LASTEXITCODE -ne 0) { throw 'makeappx failed' }

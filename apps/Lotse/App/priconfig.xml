@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources targetOsVersion="6.3.1" majorVersion="1">
+<resources targetOsVersion="6.3.1" targetPlatform="WindowsPhone" majorVersion="1">
   <index root="\" startIndexAt="\">
     <default>
       <qualifier name="Language" value="de-DE" />
@@ -9,7 +9,7 @@
       <qualifier name="TargetSize" value="256" />
       <qualifier name="LayoutDirection" value="LTR" />
       <qualifier name="DXFeatureLevel" value="DX9" />
-      <qualifier name="Configuration" value="" />
+      <qualifier name="Theme" value="Dark" />
       <qualifier name="AlternateForm" value="" />
     </default>
     <indexer-config type="folder" foldernameAsQualifier="true" filenameAsQualifier="true" qualifierDelimiter="." />
