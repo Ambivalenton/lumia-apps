@@ -177,7 +177,7 @@ namespace Lotse.Core.Script
                 case K.Num: W(n.S); return;
                 case K.LabelNumber: W(((Generator.Label)n.X).Number.ToString()); return;
                 case K.Str: Text(n); return;
-                case K.Regex: W("/"); b.Append(n.S).Append('/').Append(n.Raw); last = n.Raw.Length > 0 ? 'x' : '/'; return;
+                case K.Regex: W("/"); b.Append(n.S).Append('/').Append(n.Raw); last = 'x'; return;
                 case K.Array: W('['); List(n.L); if (n.L.Count > 0 && n.L[n.L.Count - 1] == null) W(','); W(']'); return;
                 case K.Object:
                     W('{');

@@ -737,6 +737,11 @@
     lo.errors.push(String(e && (e.stack || e.message) || e).slice(0, 600));
     if (lo.errors.length < 12) send('log', lo.errors[lo.errors.length - 1]);
   }
+  win.addEventListener('unhandledrejection', function (e) { report(e.reason); });
+  if (win.console && console.error) {
+    var consoleError = console.error;
+    console.error = function () { report(Array.prototype.map.call(arguments, function (a) { return a && a.stack || String(a); }).join(' ')); try { return Function.prototype.apply.call(consoleError, console, arguments); } catch (e) { } };
+  }
   win.addEventListener('error', function (e) { if (e.message) report(e.message + ' @ ' + real(String(e.filename || '')).slice(0, 160) + ':' + e.lineno + ':' + e.colno); });
 
   /* ---- everything else IE 11 lacks and core-js does not cover ---- */

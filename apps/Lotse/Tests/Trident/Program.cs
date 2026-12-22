@@ -40,6 +40,7 @@ static class Program
         {
             Thread.Sleep(args[2] == "features" ? 120000 : 420000);
             Console.WriteLine("Out of time while: " + doing);
+            Dump();
             if (platform != null) lock (platform.Messages) Console.WriteLine(string.Join("\n", platform.Messages.Take(40)));
             Environment.Exit(4);
         }) { IsBackground = true }.Start();
@@ -156,8 +157,25 @@ static class Program
         return task.GetAwaiter().GetResult();
     }
 
+    /// <summary>Prints what the page loaded, to look into a problem elsewhere. For sites with a ? behind their name.</summary>
+    static void Dump()
+    {
+        if (!dump) return;
+        engine.Save();
+        foreach (var file in Directory.GetFiles(platform.Folder, "h_*"))
+        {
+            var packed = new MemoryStream();
+            using (var gz = new System.IO.Compression.GZipStream(packed, System.IO.Compression.CompressionMode.Compress)) { var data = File.ReadAllBytes(file); if (data.Length > 6000000 || data.Length < 10) continue; gz.Write(data, 0, data.Length); }
+            Console.WriteLine("@file " + Path.GetFileName(file) + " " + Convert.ToBase64String(packed.ToArray()));
+        }
+    }
+
+    static bool dump;
+
     static void Site(string name, string url)
     {
+        dump = name.EndsWith("?");
+        name = name.TrimEnd('?');
         var mode = PageMode.Modern;
         if (name.EndsWith("!")) { mode = PageMode.Fast; name = name.TrimEnd('!') + "-schnell"; }
         lock (platform.Messages) platform.Messages.Clear();
@@ -194,6 +212,7 @@ static class Program
         catch (Exception e) { line = name + " | FAILED " + e.GetBaseException().Message; }
         lock (platform.Messages) foreach (var m in platform.Messages.Where(m => !m.StartsWith("Seite")).Distinct().Take(8)) line += "\n    L " + m.Substring(0, Math.Min(m.Length, 260));
         Console.WriteLine(line);
+        Dump();
         File.AppendAllText(Path.Combine(output, "report.txt"), line + "\n");
     }
 

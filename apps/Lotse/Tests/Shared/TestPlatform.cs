@@ -11,6 +11,7 @@ class TestPlatform : IPlatform
 {
     readonly string folder, assets;
     public readonly List<string> Messages = new List<string>();
+    public string Folder { get { return folder; } }
     /// <summary>host:port of an HTTP proxy, or null.</summary>
     public string Proxy;
 

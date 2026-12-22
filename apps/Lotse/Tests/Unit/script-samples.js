@@ -62,7 +62,7 @@ module.exports = {
   'tagged template': 'const t=(s,...v)=>[s,s.raw,v],f=()=>t`a${1}\\n${2}`;result=[f(),f()[0]===f()[0],String.raw`\\d${1}`];const o={t(s){return [this.n,s[0]]},n:1};result.push(o.t`q`)',
   'object literal': 'const a=1,k="z";result=[{a,b(){return 1}}.b(),{a,[k]:2,["y"+1]:3,get q(){return 5},w:6},{a:1,a:2},{get a(){return 1},a:3},{if:1,"a-b":2,3:4}]',
   'object functions': 'const o={async f(){return 1},*g(){yield 2},async(){return 3},get(){return 4},set:5,static:6};result=(async()=>[await o.f(),[...o.g()],o.async(),o.get(),o.set,o.static])()',
-  regex: 'result=["a/b".split(/[/]/),1/2/1,"x".replace(/x/g,"/"),(a=>a/2)(4)]',
+  regex: 'result=["a/b".split(/[/]/),1/2/1,"x".replace(/x/g,"/"),(a=>a/2)(4),/x/ instanceof RegExp,1/ /x/.lastIndex]',
   numbers: 'result=[1_000,0b101,0o17,0xFF,.5,1e3,1..toString()]',
   strings: 'result=["\\u{1F600}","\\x41\\0","a\\\nb",\'"\',"\u2028"]',
   'exponent and unary': 'let a=1;result=[- -a,+ +a,a- -a,a+ +a,a++ + ++a,typeof typeof a,!(a in {}),void 0===undefined]',
