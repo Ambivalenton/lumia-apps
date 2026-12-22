@@ -114,6 +114,7 @@ namespace Lotse
         readonly Dictionary<string, TaskCompletionSource<string>> waiting = new Dictionary<string, TaskCompletionSource<string>>();
         readonly TaskCompletionSource<bool> ready = new TaskCompletionSource<bool>();
         int next;
+        volatile bool notified;
         public int Count, Failed;
         public long Milliseconds;
         public string State = "startet";
@@ -124,17 +125,33 @@ namespace Lotse
         {
             this.view = view;
             this.device = device;
-            view.ScriptNotify += (s, e) => Received(e.Value);
+            view.ScriptNotify += (s, e) => { notified = true; Received(e.Value); };
+            view.NavigationCompleted += (s, e) => { if (e.IsSuccess) Poll(); else { State = "nicht geladen: " + e.WebErrorStatus; device.Log("Übersetzer: " + State); ready.TrySetResult(false); } };
             view.Navigate(new Uri("ms-appx-web:///web/compiler.html"));
+        }
+
+        /// <summary>Asks the page for news until it proves that it can report them itself.</summary>
+        async void Poll()
+        {
+            for (int i = 0; !notified; i++)
+            {
+                await Task.Delay(i < 20 ? 250 : 120);
+                if (notified || i < 20) continue;
+                bool idle;
+                lock (waiting) idle = waiting.Count == 0;
+                if (idle && ready.Task.IsCompleted) continue;
+                try { foreach (var text in (await view.InvokeScriptAsync("poll", new string[0])).Split(new[] { "\n\n" }, StringSplitOptions.RemoveEmptyEntries)) Received(text); }
+                catch (Exception) { }
+            }
         }
 
         void Received(string text)
         {
             var p = text.Split(new[] { ' ' }, 3);
-            if (p[0] == "ready") { State = "bereit"; ready.TrySetResult(true); return; }
+            if (p[0] == "ready") { State = "bereit (" + text.Substring(5).Trim() + (notified ? "" : ", mit Nachfragen") + ")"; device.Log("Übersetzer: " + State); ready.TrySetResult(true); return; }
             if (p[0] == "broken") { State = text; device.Log("Übersetzer: " + text); ready.TrySetResult(false); return; }
             TaskCompletionSource<string> task;
-            lock (waiting) if (!waiting.TryGetValue(p[1], out task)) return;
+            lock (waiting) if (p.Length < 2 || !waiting.TryGetValue(p[1], out task)) return;
             if (p[0] != "done") { Failed++; device.Log("Übersetzer: " + (p.Length > 2 ? p[2] : "?")); task.TrySetResult(null); return; }
             Count++;
             Milliseconds += long.Parse(p[2]);

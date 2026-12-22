@@ -1,5 +1,6 @@
 /* Translates modern JavaScript to ES5 with the TypeScript compiler. Runs as a worker so the browser stays responsive. */
-importScripts('typescript.js');
+var isWorker = typeof importScripts === 'function';
+if (isWorker) importScripts('typescript.js');
 var ts = self.ts || self.module.exports;
 
 function fitsAlready(source) {
@@ -43,9 +44,13 @@ function compile(source, module) {
   return module ? 'var __loUrl=__lo.moduleUrl;' + code : code;
 }
 
-self.onmessage = function (e) {
-  var d = e.data, started = Date.now();
-  try { self.postMessage({ id: d.id, code: compile(d.source, d.module), ms: Date.now() - started }); }
-  catch (x) { self.postMessage({ id: d.id, code: null, error: String(x && x.message || x), ms: Date.now() - started }); }
-};
-self.postMessage({ id: 'ready' });
+function answer(d) {
+  var started = Date.now();
+  try { return { id: d.id, code: compile(d.source, d.module), ms: Date.now() - started }; }
+  catch (x) { return { id: d.id, code: null, error: String(x && x.message || x), ms: Date.now() - started }; }
+}
+
+if (isWorker) {
+  self.onmessage = function (e) { self.postMessage(answer(e.data)); };
+  self.postMessage({ id: 'ready' });
+}

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Built by ci/Build-Lotse.ps1, which first collects the web files and libraries in ..\out. -->
+<Project ToolsVersion="14.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Release</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">ARM</Platform>
+    <ProjectGuid>{5E1D0F0A-6C0B-4B57-9F0E-1C7F6A0C2B11}</ProjectGuid>
+    <ProjectTypeGuids>{76F1466A-8B6D-4E39-A767-685A06062A39};{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</ProjectTypeGuids>
+    <OutputType>AppContainerExe</OutputType>
+    <RootNamespace>Lotse</RootNamespace>
+    <AssemblyName>Lotse</AssemblyName>
+    <TargetPlatformIdentifier>WindowsPhoneApp</TargetPlatformIdentifier>
+    <TargetPlatformVersion>8.1</TargetPlatformVersion>
+    <MinimumVisualStudioVersion>12</MinimumVisualStudioVersion>
+    <DefaultLanguage>de-DE</DefaultLanguage>
+    <SynthesizeLinkMetadata>true</SynthesizeLinkMetadata>
+    <LangVersion>6</LangVersion>
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <DefineConstants>TRACE;NETFX_CORE;WINDOWS_PHONE_APP</DefineConstants>
+    <PlatformTarget>$(Platform)</PlatformTarget>
+    <OutputPath>bin\$(Platform)\$(Configuration)\</OutputPath>
+    <NoWarn>;2008;4014</NoWarn>
+    <UseVSHostingProcess>false</UseVSHostingProcess>
+    <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
+    <AppxBundle>Never</AppxBundle>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Compile Include="..\Core\*.cs"><Link>Core\%(Filename)%(Extension)</Link></Compile>
+    <AppxManifest Include="Package.appxmanifest" />
+    <Content Include="Assets\*.png" />
+    <Content Include="..\out\web\**"><Link>web\%(RecursiveDir)%(Filename)%(Extension)</Link></Content>
+    <Reference Include="BouncyCastle.Crypto"><HintPath>..\out\lib\BouncyCastle.Crypto.dll</HintPath></Reference>
+  </ItemGroup>
+  <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v14.0\Microsoft.Windows.UI.Xaml.CSharp.targets" />
+</Project>

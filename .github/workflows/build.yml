@@ -38,10 +38,16 @@ jobs:
         shell: pwsh
         run: ./ci/Build-Apps.ps1 -BuildNumber ${{ github.run_number }}
 
+      - name: Build Lotse
+        shell: pwsh
+        run: ./ci/Build-Lotse.ps1 -BuildNumber ${{ github.run_number }}
+
       - uses: actions/upload-artifact@v4
         with:
           name: xap
-          path: dist/*.xap
+          path: |
+            dist/*.xap
+            dist/*.appx
           if-no-files-found: error
 
       - name: Keep setup logs
@@ -67,5 +73,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "build-${{ github.run_number }}" dist/*.xap \
+          gh release create "build-${{ github.run_number }}" dist/*.xap dist/*.appx \
             --target "$GITHUB_SHA" --title "Build ${{ github.run_number }}" --generate-notes --latest

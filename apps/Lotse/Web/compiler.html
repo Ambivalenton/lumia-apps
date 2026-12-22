@@ -1,18 +1,33 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><title>Lotse</title></head><body><script>
-/* The app calls start(), then take() after it was told that a script is ready. */
-var results = {}, worker;
-function tell(text) { window.external.notify(text); }
+/* The app calls start(), then take() after it was told that a script is ready.
+   Where notify() does not reach the app, it asks poll() instead. */
+var results = {}, news = [], worker;
+function tell(text) { news.push(text); if (news.length > 200) news.shift(); try { window.external.notify(text); } catch (e) { } }
+function poll() { return news.splice(0).join('\n\n'); }
 function start(id, source, module) { worker.postMessage({ id: id, source: source, module: module === '1' }); return ''; }
 function take(id) { var r = results[id]; delete results[id]; return r === null || r === undefined ? '' : r; }
+function received(d) {
+  if (d.id === 'ready') { tell('ready ' + d.way); return; }
+  results[d.id] = d.code;
+  tell(d.code === null ? 'error ' + d.id + ' ' + d.error.replace(/\s+/g, ' ') : 'done ' + d.id + ' ' + d.ms);
+}
+/* Slower, because the page stands still meanwhile, but better than nothing. */
+function withoutWorker(reason) {
+  if (worker && worker.slow) return;
+  worker = { slow: true, postMessage: function (d) { setTimeout(function () { received(answer(d)); }, 0); } };
+  var files = ['typescript.js', 'compiler.js'];
+  (function next() {
+    if (!files.length) { received({ id: 'ready', way: 'page ' + reason }); return; }
+    var s = document.createElement('script');
+    s.src = files.shift(); s.onload = next; s.onerror = function () { tell('broken ' + s.src); };
+    document.body.appendChild(s);
+  })();
+}
 try {
+  var ready = false;
   worker = new Worker('compiler.js');
-  worker.onmessage = function (e) {
-    var d = e.data;
-    if (d.id === 'ready') { tell('ready'); return; }
-    results[d.id] = d.code;
-    tell(d.code === null ? 'error ' + d.id + ' ' + d.error : 'done ' + d.id + ' ' + d.ms);
-  };
-  worker.onerror = function (e) { tell('broken ' + e.message); };
-} catch (e) { tell('broken ' + e.message); }
+  worker.onmessage = function (e) { if (e.data.id === 'ready') { ready = true; e.data.way = 'worker'; } received(e.data); };
+  worker.onerror = function (e) { if (!ready) withoutWorker(e.message); else tell('error 0 ' + e.message); };
+} catch (e) { withoutWorker(e.message); }
 </script></body></html>

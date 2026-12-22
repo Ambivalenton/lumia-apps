@@ -5,6 +5,7 @@ using Lotse.Core;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Page = Lotse.Core.Page;
 
 namespace Lotse
 {
