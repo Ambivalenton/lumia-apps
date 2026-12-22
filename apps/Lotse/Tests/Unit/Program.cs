@@ -92,7 +92,9 @@ static class Program
         Is("logical", Convert("a{margin-inline:1px 2px}"), "a{margin-left:1px;margin-right:2px;}");
         Is("dvh", Convert("a{height:100dvh}"), "a{height:100vh;}");
         Is("flex gap", Convert("a{display:flex;gap:8px}"), "a{display:flex;}a>*+*{margin-left:8px}");
-        Has("grid columns", Convert("a{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}"), "a{display:flex;flex-wrap:wrap}a>*:nth-child(2n+1){flex:0 0 calc(50% - 5.5px)");
+        Has("grid columns", Convert("a{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}"), "a{display:flex;flex-wrap:wrap}a>*:nth-child(2n+1){flex:0 0 auto;width:calc(50% - 5.5px)");
+        Is("calc in flex", Convert("a{flex:0 0 calc(50% - 1px)}"), "a{flex:0 0 auto;flex-basis:calc(50% - 1px);}");
+        Is("text filled with a picture", Convert("a{background:linear-gradient(red,blue);-webkit-background-clip:text;color:transparent;margin:0}"), "a{margin:0;}");
         Is("urls", Convert("a{background:url(../i/x.png)}"), "a{background:url(\"M:https://e.org/i/x.png\");}");
         Is("data url", Convert("a{background:url(data:image/png;base64,AA==)}"), "a{background:url(\"data:image/png;base64,AA==\");}");
         Is("comment with brace", Convert("/* } */a{color:red}/* x"), "a{color:red;}");
@@ -284,6 +286,7 @@ static class Program
             string path = head.Split(' ')[1];
             if (path == "/style.css") return Page(":root{--c:green}@import url(more.css);");
             if (path == "/app.js") return Page("location.href;var x=window.location.search;a.location.b;");
+            if (path == "/feed") return Reply("HTTP/1.1 200 OK\r\nContent-Type: application/xml\r\nConnection: close\r\n\r\n", Encoding.UTF8.GetBytes("<?xml version=\"1.0\"?><rss><channel><title>Nachrichten &amp; mehr</title><item><title>Erste &amp;lt;b&amp;gt;</title><link>https://e.org/1</link><description><![CDATA[<p>Kurz <b>gesagt</b></p>]]></description></item></channel></rss>"));
             if (path == "/api") { posted = head; return Page("{\"a\":1}"); }
             return Page("<!DOCTYPE html><html><head><title>T &amp; U</title><base href='/sub/'><meta http-equiv=Content-Security-Policy content=\"default-src 'none'\">" +
                 "<link rel=stylesheet href=/style.css><style>b{color:var(--c)}</style><script src=/app.js></script><script type=module src=/m.js></script></head>" +
@@ -309,6 +312,9 @@ static class Program
         Has("bridge second", Body(engine, "/" + page.Id() + "/x/fetch/7/0/2/" + half + "/x.txt"), "\n\n{\"a\":1}");
         Has("bridge body", posted, "\r\n\r\n{}");
         Is("wrong page", Body(engine, "/pX/d/index.html"), "status 404");
+        var feed = engine.Load(u + "/feed", PageMode.Modern, null, null, null, false).Page;
+        Is("feed title", feed.Title, "Nachrichten & mehr");
+        Has("feed item", feed.Html, "<a href=\"https://e.org/1\"><small></small><b>Erste &lt;b&gt;</b><p>Kurz gesagt</p></a>");
         var fast = engine.Load(u + "/dir/page", PageMode.Fast, null, null, null, false).Page;
         Has("noscript shown", fast.Html, "<p>ohne</p>");
         HasNot("no scripts", fast.Html, "app.js");

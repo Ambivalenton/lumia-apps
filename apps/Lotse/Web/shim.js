@@ -416,7 +416,7 @@
   /* ---- fetch and XMLHttpRequest ---- */
   function network() {
     function requestText(method, url, flags, headers, body) {
-      var lines = [method.toUpperCase(), url, flags];
+      var lines = [method.toUpperCase(), url, '-' + flags]; /* never empty, because an empty line ends the head */
       for (var i = 0; i < headers.length; i++) lines.push(headers[i][0] + ': ' + String(headers[i][1]).replace(/[\r\n]+/g, ' '));
       return lines.join('\n') + '\n\n' + (body ? b64url(body) : '');
     }

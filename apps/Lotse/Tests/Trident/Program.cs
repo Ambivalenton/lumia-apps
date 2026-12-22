@@ -6,6 +6,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -28,7 +29,7 @@ public class External
 /// </summary>
 static class Program
 {
-    static readonly HttpListener listener = new HttpListener();
+    static TcpListener listener;
     static Engine engine;
     static TestPlatform platform;
     static WebBrowser view;
@@ -100,7 +101,6 @@ static class Program
         root = Path.GetFullPath(args[0]);
         output = Path.GetFullPath(args[1]);
         Directory.CreateDirectory(output);
-        ServicePointManager.DefaultConnectionLimit = 50;
         foreach (var kv in new Dictionary<string, int> { { "FEATURE_BROWSER_EMULATION", 11001 }, { "FEATURE_MAXCONNECTIONSPERSERVER", 6 }, { "FEATURE_96DPI_PIXEL", 1 } })
             Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Internet Explorer\Main\FeatureControl\" + kv.Key).SetValue("Trident.exe", kv.Value, RegistryValueKind.DWord);
 
@@ -110,10 +110,10 @@ static class Program
         engine = new Engine(platform, roots) { Lite = new LiteSites(File.ReadAllText(Path.Combine(root, "Assets/lite.txt"))) };
         foreach (var list in Directory.GetFiles(Path.Combine(root, "out"), "filter-*.txt")) engine.Ads.Add(File.ReadAllText(list));
 
-        int port = 20000 + Process.GetCurrentProcess().Id % 20000;
-        local = "http://127.0.0.1:" + port;
-        listener.Prefixes.Add(local + "/");
+        // Not HttpListener: Windows refuses long parts of addresses there, which the app uses a lot.
+        listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
+        local = "http://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port;
         new Thread(Listen) { IsBackground = true }.Start();
 
         var form = new Form { ClientSize = new Size(400, 660), FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Location = new Point(0, 0) };
@@ -143,21 +143,34 @@ static class Program
     {
         while (true)
         {
-            var context = listener.GetContext();
-            Task.Factory.StartNew(() =>
+            var client = listener.AcceptTcpClient();
+            Task.Factory.StartNew(() => { try { using (client) Serve(client.GetStream()); } catch (IOException) { } }, TaskCreationOptions.LongRunning);
+        }
+    }
+
+    static string ReadLine(Stream s) { var l = new StringBuilder(); int b; while ((b = s.ReadByte()) >= 0) { if (b == '\n') return l.ToString().TrimEnd('\r'); l.Append((char)b); } return null; }
+
+    static void Serve(Stream network)
+    {
+        var stream = new BufferedStream(network, 16384);
+        while (true)
+        {
+            string first = ReadLine(stream), line, type = "";
+            if (string.IsNullOrEmpty(first)) return;
+            int length = 0;
+            while (!string.IsNullOrEmpty(line = ReadLine(stream)))
             {
-                try
-                {
-                    string raw = context.Request.RawUrl;
-                    var r = raw.StartsWith("/a/") ? engine.Handle("/a/1/" + raw.Split('?')[0].Split('/').Last()) : raw.StartsWith("/test/") ? Test(context) : engine.Handle(raw);
-                    context.Response.StatusCode = r.Status;
-                    context.Response.ContentType = r.ContentType;
-                    context.Response.Headers["Cache-Control"] = "no-store";
-                    context.Response.OutputStream.Write(r.Body, 0, r.Body.Length);
-                    context.Response.Close();
-                }
-                catch (Exception) { }
-            }, TaskCreationOptions.LongRunning);
+                if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)) length = int.Parse(line.Substring(15));
+                if (line.StartsWith("Content-Type:", StringComparison.OrdinalIgnoreCase)) type = line.Substring(13).Trim();
+            }
+            var body = new byte[length];
+            for (int n = 0, got; n < length && (got = stream.Read(body, n, length - n)) > 0;) n += got;
+            var p = first.Split(' ');
+            string cookie = "";
+            var r = p[1].StartsWith("/a/") ? engine.Handle("/a/1/" + p[1].Split('?')[0].Split('/').Last()) : p[1].StartsWith("/test/") ? Test(p[0], p[1], type, Encoding.UTF8.GetString(body), out cookie) : engine.Handle(p[1]);
+            var head = Encoding.UTF8.GetBytes("HTTP/1.1 " + r.Status + " X\r\nContent-Type: " + r.ContentType + "\r\nCache-Control: no-store\r\n" + cookie + "Content-Length: " + r.Body.Length + "\r\n\r\n");
+            network.Write(head, 0, head.Length);
+            network.Write(r.Body, 0, r.Body.Length);
         }
     }
 
@@ -243,14 +256,14 @@ static class Program
 
     // ---- our own test page, which uses what current sites use ----
 
-    static LocalResponse Test(HttpListenerContext context)
+    static LocalResponse Test(string method, string address, string type, string body, out string cookie)
     {
-        string path = context.Request.Url.AbsolutePath.Substring(6);
+        string path = address.Split('?')[0].Substring(6);
+        cookie = "";
         if (path == "echo")
         {
-            var body = new StreamReader(context.Request.InputStream).ReadToEnd();
-            context.Response.Headers["Set-Cookie"] = "seen=1; Path=/";
-            return LocalResponse.Text("{\"method\":\"" + context.Request.HttpMethod + "\",\"type\":\"" + context.Request.ContentType + "\",\"length\":" + body.Length + ",\"body\":\"" + body.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "") + "\"}", "application/json");
+            cookie = "Set-Cookie: seen=1; Path=/\r\n";
+            return LocalResponse.Text("{\"method\":\"" + method + "\",\"type\":\"" + type + "\",\"length\":" + body.Length + ",\"body\":\"" + body.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "") + "\"}", "application/json");
         }
         string file = Path.Combine(root, "Tests/Trident/page", path);
         if (!File.Exists(file)) return new LocalResponse { Status = 404 };

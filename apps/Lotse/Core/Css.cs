@@ -1107,9 +1107,12 @@ namespace Lotse.Core
         string Translate(Rule rule, Dictionary<string, string> local, string sheetUrl, Func<string, string, string> url)
         {
             var body = new StringBuilder();
+            // Text filled with a picture is not possible; without this it would be invisible.
+            bool filled = rule.Decls.Any(d => d.Name.EndsWith("background-clip") && d.Value.Trim() == "text");
             foreach (var d in rule.Decls)
             {
                 string name = d.Name, value = d.Value;
+                if (filled && (name == "color" || name.Contains("background"))) continue;
                 if (name.StartsWith("--") || value == "" || name[0] == '*' || name[0] == '_') continue;
                 if (name.StartsWith("grid") || name == "gap" || name == "row-gap" || name == "column-gap" || name == "aspect-ratio" || name == "container-type" || name == "content-visibility") continue;
                 value = Resolve(value, local, rule.Media, 0);
@@ -1134,7 +1137,6 @@ namespace Lotse.Core
                 else if (name == "overflow" || name == "overflow-x" || name == "overflow-y") value = lower.Replace("clip", "hidden").Replace("overlay", "auto");
                 else if (name == "overflow" && value.Contains(" ")) continue;
                 else if (name == "word-break" && lower == "break-word") { name = "word-wrap"; }
-                else if (name == "background-clip" && lower == "text") { body.Append("background:none;"); continue; }
                 else if (name == "-webkit-text-fill-color") continue;
                 else if ((name == "align-items" || name == "justify-content" || name == "align-self" || name == "align-content") && (lower == "start" || lower == "end")) value = "flex-" + lower;
                 else if (name == "justify-content" && lower == "space-evenly") value = "space-around";
@@ -1143,6 +1145,14 @@ namespace Lotse.Core
                 else if (name == "text-align" && (lower == "start" || lower == "end")) value = lower == "start" ? "left" : "right";
                 else if (name == "content" && value.Contains(" / ")) value = value.Substring(0, value.LastIndexOf(" / ", StringComparison.Ordinal));
                 else if (name == "flex" && lower.Split(' ').Length == 1 && lower != "none" && lower != "auto" && lower != "initial") { double g; if (Number(lower, out g)) value = lower + " 1 0%"; }
+                if (name == "flex" && lower.Contains("calc("))
+                {
+                    var f = SplitSpaces(value);
+                    int basis = f.FindIndex(x => x.IndexOf("calc(", StringComparison.OrdinalIgnoreCase) >= 0);
+                    Append(body, "flex", (basis > 0 ? f[0] : "1") + " " + (basis > 1 ? f[1] : "1") + " auto", d.Important);
+                    name = "flex-basis";
+                    value = f[basis];
+                }
                 if (value.IndexOf("url(", StringComparison.OrdinalIgnoreCase) >= 0) value = FixUrls(value, sheetUrl, name, url);
 
                 string[] sides;
@@ -1235,11 +1245,12 @@ namespace Lotse.Core
             for (int i = 0; i < tracks.Count; i++)
             {
                 double n;
-                string t = tracks[i].StartsWith("minmax(") ? SplitTop(tracks[i].Substring(7).TrimEnd(')'), ',').Last() : tracks[i], basis;
-                if (t.EndsWith("fr") && Number(t.Substring(0, t.Length - 2), out n)) basis = tracks.Contains("auto") ? "1 1 0%" : "0 0 calc(" + Num(n / fr * 100) + "% - " + Num(used * n / fr + .5) + "px)";
-                else if (Length(t, out n)) basis = "0 0 " + Num(n) + "px";
-                else basis = "0 1 auto";
-                string box = "flex:" + basis + ";box-sizing:border-box;" + (basis.Contains("calc") ? "max-width:" + basis.Substring(4) + ";" : "min-width:0;") +
+                string t = tracks[i].StartsWith("minmax(") ? SplitTop(tracks[i].Substring(7).TrimEnd(')'), ',').Last() : tracks[i], size;
+                // The engine ignores calc() inside of flex, but not as width.
+                if (t.EndsWith("fr") && Number(t.Substring(0, t.Length - 2), out n)) size = tracks.Contains("auto") ? "flex:1 1 0%;min-width:0" : "flex:0 0 auto;width:calc(" + Num(n / fr * 100) + "% - " + Num(used * n / fr + .5) + "px)";
+                else if (Length(t, out n)) size = "flex:0 0 auto;width:" + Num(n) + "px";
+                else size = "flex:0 1 auto;min-width:0";
+                string box = size + ";box-sizing:border-box;" +
                     "margin-left:" + (i == 0 ? "0" : Num(x) + "px") + ";margin-bottom:" + Num(y) + "px";
                 Emit(text, each(">*:nth-child(" + tracks.Count + "n+" + (i + 1) + ")"), box);
             }

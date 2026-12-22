@@ -158,6 +158,7 @@ namespace Lotse.Core
             if (type == "" && text.TrimStart().StartsWith("<")) type = "text/html";
             if (!type.Contains("html") && !(type.Contains("xml") && text.IndexOf("<html", StringComparison.OrdinalIgnoreCase) >= 0))
             {
+                if (Feed.Show(page, text)) return;
                 page.Title = FileName(response);
                 page.Html = "<!DOCTYPE html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><pre style=\"white-space:pre-wrap;word-wrap:break-word;font:14px Consolas,monospace\">" + Html.Escape(text) + "</pre>";
                 return;
