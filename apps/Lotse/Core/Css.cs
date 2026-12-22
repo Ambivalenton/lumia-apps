@@ -1278,20 +1278,31 @@ namespace Lotse.Core
                 string link;
                 if (start < value.Length && (value[start] == '"' || value[start] == '\''))
                 {
-                    end = value.IndexOf(value[start], start + 1);
-                    if (end < 0) break;
-                    link = value.Substring(start + 1, end - start - 1);
+                    end = start + 1;
+                    while (end < value.Length && value[end] != value[start]) end += value[end] == '\\' ? 2 : 1;
+                    if (end >= value.Length) break;
+                    link = value.Substring(start + 1, end - start - 1).Replace("\\\"", "\"").Replace("\\'", "'").Replace("\\\n", "");
                     end = value.IndexOf(')', end);
                 }
                 else { end = value.IndexOf(')', start); link = end < 0 ? "" : value.Substring(start, end - start).Trim(); }
                 if (end < 0) break;
                 result.Append(value, at, i - at);
                 string absolute = link.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || link.StartsWith("#") ? null : Urls.Resolve(sheetUrl, link);
-                string mapped = absolute == null ? link : url(absolute, property);
+                string mapped = absolute == null ? Drawing(link) : url(absolute, property);
                 result.Append("url(\"").Append(mapped.Replace("\"", "%22").Replace("\n", "")).Append("\")");
                 at = end + 1;
             }
             return result.Append(value, at, value.Length - at).ToString();
+        }
+
+        /// <summary>The old engine shows drawings inside of addresses only when they are written properly.</summary>
+        static string Drawing(string link)
+        {
+            int comma = link.IndexOf(',');
+            if (comma < 0 || !link.StartsWith("data:image/svg+xml", StringComparison.OrdinalIgnoreCase) || link.IndexOf(";base64", 0, comma, StringComparison.OrdinalIgnoreCase) >= 0) return link;
+            string body = link.Substring(comma + 1);
+            // A "#" that is not encoded would end the address.
+            return "data:image/svg+xml;charset=utf-8," + body.Replace("#", "%23").Replace("<", "%3C").Replace(">", "%3E").Replace("\"", "%22").Replace(" ", "%20").Replace("{", "%7B").Replace("}", "%7D").Replace("\r", "").Replace("\n", "%20").Replace("\t", "%20");
         }
 
         /// <summary>Rewrites the content of a style="" attribute.</summary>

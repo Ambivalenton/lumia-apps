@@ -69,6 +69,7 @@ static class Program
         Is("var loop", Convert(":root{--a:var(--b);--b:var(--a)}a{margin:var(--a)}"), "");
         Has("var variant", Convert(".btn{color:var(--c)}.btn-red{--c:red}"), ".btn-red.btn{color:red;}");
         Has("one row of areas", Convert("a{display:inline-grid;grid-template-areas:\"i t\";grid-template-columns:min-content 1fr}"), "a{display:inline-flex");
+        Is("drawing with quotes", Convert("a{background:url(\"data:image/svg+xml;utf8,<svg a=\\\"b\\\" c='#d'/>\") 0 0}b{margin:0}"), "a{background:url(\"data:image/svg+xml;charset=utf-8,%3Csvg%20a=%22b%22%20c='%23d'/%3E\") 0 0;}b{margin:0;}");
         Is("dark ignored", Convert(":root{--c:white}@media (prefers-color-scheme:dark){:root{--c:black}}a{color:var(--c)}"), "a{color:white;}");
         Is("nesting", Convert(".a{color:red;&:hover{color:blue}.b{margin:0}}"), ".a{color:red;}.a:hover{color:blue;}.a .b{margin:0;}");
         Is("layer", Convert("@layer base{a{color:red}}"), "a{color:red;}");

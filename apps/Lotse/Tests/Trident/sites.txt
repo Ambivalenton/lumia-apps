@@ -1,4 +1,5 @@
 # x
 spiegel?=https://www.spiegel.de/
 chefkoch?=https://www.chefkoch.de/
-kicker?=https://www.kicker.de/
+spiegel!=https://www.spiegel.de/
+wetter=https://www.wetter.com/

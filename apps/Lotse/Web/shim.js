@@ -731,9 +731,10 @@
       queue = Promise.all([queue, parsed]).then(function () { return start(url); }).then(function () { event('load'); }, function (e) { event('error'); report(e); }).then(function () { lo.waiting--; });
     };
   }
+  try { Error.stackTraceLimit = 100000; } catch (e) { }
   function report(e) {
     lo.errors = lo.errors || [];
-    lo.errors.push(String(e && (e.stack || e.message) || e).slice(0, 1200));
+    lo.errors.push(String(e && (e.stack || e.message) || e).replace(/^([^]{500})[^]{100,}([^]{600})$/, '$1\n   ...\n$2'));
     if (lo.errors.length < 12) send('log', lo.errors[lo.errors.length - 1]);
   }
   win.addEventListener('unhandledrejection', function (e) { report(e.reason); });
@@ -952,11 +953,18 @@
     /* What the app itself takes care of counts as supported. */
     var supports = function (name, value) {
       if (value === undefined) {
-        var text = String(name).trim(), m;
-        if (/\)\s*(or|and)\s*\(/.test(text)) { m = /\)\s*or\s*\(/.test(text); return text.split(/\s+(?:or|and)\s+(?=\()/)[m ? 'some' : 'every'](function (t) { return supports(t); }); }
-        if ((m = /^not\s+([^]*)$/.exec(text))) return !supports(m[1]);
-        if (/^selector\(/.test(text)) return !/:has|::part|::slotted/.test(text);
-        return (m = /^\(*\s*([\w-]+)\s*:\s*([^]*?)\)*$/.exec(text)) ? supports(m[1], m[2]) : false;
+        var text = String(name).trim(), depth = 0, parts = [], from = 0, some = false, m;
+        for (var i = 0; i < text.length; i++) {
+          var c = text.charAt(i);
+          if (c === '(') depth++;
+          else if (c === ')') depth--;
+          else if (depth === 0 && (m = /^\s(and|or)\s/i.exec(text.slice(i, i + 5)))) { parts.push(text.slice(from, i)); from = i + m[0].length; some = /or/i.test(m[1]); i = from - 1; }
+        }
+        if (parts.length) return parts.concat(text.slice(from))[some ? 'some' : 'every'](function (t) { return supports(t); });
+        if ((m = /^not\s+([^]*)$/i.exec(text))) return !supports(m[1]);
+        if (/^selector\(/i.test(text)) return !/:has|::part|::slotted/.test(text);
+        if ((m = /^\(([^]*)\)$/.exec(text))) return supports(m[1]);
+        return (m = /^([\w-]+)\s*:\s*([^]*)$/.exec(text)) ? supports(m[1], m[2]) : false;
       }
       if (String(name).indexOf('--') === 0 || String(value).indexOf('var(') >= 0) return true;
       try { var s = doc.createElement('i').style; setProperty.call(s, name, value, ''); return !!getProperty.call(s, name); } catch (e) { return false; }
