@@ -424,7 +424,7 @@ namespace Lotse.Core.Script
                                 return n;
                             }
                         case "debugger": Next(); Semicolon(); return new Node(K.Empty);
-                        case "with": { Next(); Expect("("); var o = Expression(); Expect(")"); return new Node(K.With, o) { D = Statement() }; }
+                        case "with": { Next(); Expect("("); var o = Expression(); Expect(")"); return With(o, Statement()); }
                         case "import":
                             {
                                 var saved = Save();
@@ -618,6 +618,19 @@ namespace Lotse.Core.Script
             inAsync = outerAsync;
             inGenerator = outerGenerator;
             noIn = outerIn;
+        }
+
+        /// <summary>
+        /// with (o) { await x } becomes await (w => { with (w) return (async () => { await x })() })(o), as no generator can go on inside of "with".
+        /// </summary>
+        static Node With(Node target, Node body)
+        {
+            if (!Lowering.Waits(body)) return new Node(K.With, target) { D = body };
+            const string name = "__loWith";
+            var inner = new Node(K.Func, new List<Node>()) { Flags = F.Arrow | F.Async, A = new Node(K.Block, new List<Node> { body }) };
+            var with = new Node(K.With, new Node(K.Id, name)) { D = new Node(K.Return, new Node(K.Call, inner) { L = new List<Node>() }) };
+            var outer = new Node(K.Func, new List<Node> { new Node(K.Id, name) }) { Flags = F.Arrow, A = new Node(K.Block, new List<Node> { with }) };
+            return new Node(K.Expr, new Node(K.Await, new Node(K.Call, outer) { L = new List<Node> { target } }));
         }
 
         Node Arrow(List<Node> parameters, bool async)

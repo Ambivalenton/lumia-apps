@@ -29,7 +29,7 @@ static class Program
     static int Main(string[] args)
     {
         root = args[0]; // apps/Lotse
-        Addresses(); Css(); HtmlParts(); Cookies(); Ads(); Lite(); Pictures(); Http(); Pages(); Chats(); Scripts();
+        Addresses(); Css(); HtmlParts(); Cookies(); Ads(); Lite(); Pictures(); Http(); Pages(); InlineStyles(); Chats(); Scripts();
         if (args.Contains("live")) Live();
         Console.WriteLine(passed + " passed, " + failed + " failed");
         return failed == 0 ? 0 : 1;
@@ -320,6 +320,14 @@ static class Program
         HasNot("no scripts", fast.Html, "app.js");
     }
 
+    static void InlineStyles()
+    {
+        var css = new CssRewriter(384, 640);
+        css.Read(":root{--none:0}.a{--s:9px;padding:var(--s);color:red}.b .a:hover{margin:var(--s)}div.a.c{border-width:var(--s)}.d{top:var(--s)}", "http://x/");
+        Is("variable in a style attribute", css.Inline("--s:var(--none);left:1px", "http://x/", (u, t) => u, "div", "x a c"), "padding:0;border-width:0;left:1px;");
+        Is("style attribute wins", css.Inline("--s:2px;padding:1px", "http://x/", (u, t) => u, "p", "a c"), "padding:1px;");
+    }
+
     static void Chats()
     {
         string asked = "", sent = "";
@@ -366,6 +374,7 @@ static class Program
             catch (Exception e) { Is("translate " + Path.GetFileName(file), e.Message, "no error"); }
         if (Node("script-test.js", "check", folder)) passed++; else failed++;
         if (Node("language-test.js")) passed++; else failed++;
+        if (Node("proxy-test.js")) passed++; else failed++;
         Directory.Delete(folder, true);
         Is("old scripts stay", Engine.Translate("var a = 1; // x", false), "var a = 1; // x");
         Is("location", Engine.Translate("a.b=location.href+window.location.host;location='x';top.location=y", false).Replace("\n", ""), "a.b=__lo.location.href+__lo.of(window).host;__lo.location.href='x';__lo.go(top,y);");

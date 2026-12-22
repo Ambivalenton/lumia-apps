@@ -1287,14 +1287,54 @@ namespace Lotse.Core
         }
 
         /// <summary>Rewrites the content of a style="" attribute.</summary>
-        public string Inline(string style, string pageUrl, Func<string, string, string> url)
+        public string Inline(string style, string pageUrl, Func<string, string, string> url, string tag = "", string classes = "")
         {
             var rule = new Rule { Selectors = new[] { "x" } };
             string s = StripComments(style);
             foreach (var part in SplitTop(s, ';')) if (part != "") Declare(rule, part);
             var local = new Dictionary<string, string>();
             foreach (var d in rule.Decls) if (d.Name.StartsWith("--")) local[d.Name] = d.Value;
+            if (local.Count > 0) FromSheets(rule, local, tag, classes);
             return Translate(rule, local, pageUrl, url);
+        }
+
+        /// <summary>
+        /// Rules for this element may use variables that only its style attribute sets. Their declarations are copied there.
+        /// </summary>
+        void FromSheets(Rule rule, Dictionary<string, string> local, string tag, string classes)
+        {
+            var own = new HashSet<string>(classes.Split(new[] { ' ', '\n', '\t', '\r' }, StringSplitOptions.RemoveEmptyEntries));
+            var found = new List<Decl>();
+            var seen = new HashSet<Rule>();
+            foreach (var name in local.Keys)
+            {
+                List<Rule> list;
+                if (!users.TryGetValue(name, out list)) continue;
+                foreach (var r in list)
+                {
+                    if (!seen.Add(r) || !r.Selectors.Any(s => Fits(s, tag, own)) || !Applies(r.Media)) continue;
+                    foreach (var d in r.Decls)
+                    {
+                        if (d.Name.StartsWith("--") || !VarNames(d.Value).Any(local.ContainsKey) || rule.Decls.Any(o => o.Name == d.Name)) continue;
+                        found.RemoveAll(o => o.Name == d.Name);
+                        found.Add(d);
+                    }
+                }
+            }
+            rule.Decls.InsertRange(0, found);
+        }
+
+        /// <summary>Whether a selector of names and classes only fits an element. Conditions on its parents are not looked at.</summary>
+        static bool Fits(string selector, string tag, HashSet<string> classes)
+        {
+            int from = selector.LastIndexOfAny(new[] { ' ', '>', '+', '~' }) + 1;
+            string last = selector.Substring(from);
+            if (last.IndexOfAny(new[] { ':', '[', '#', '\\', '*' }) >= 0) return false;
+            var parts = last.Split('.');
+            if (parts.Length < 2 && parts[0] == "") return false;
+            if (parts[0] != "" && !string.Equals(parts[0], tag, StringComparison.OrdinalIgnoreCase)) return false;
+            for (int i = 1; i < parts.Length; i++) if (!classes.Contains(parts[i])) return false;
+            return true;
         }
     }
 }

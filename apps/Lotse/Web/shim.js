@@ -566,11 +566,10 @@
       getter(proto, 'body', function () {
         var self = this;
         if (this._body === null || this._body === undefined) return null;
-        /* One big piece instead of a real stream. */
-        return this._stream || (this._stream = {
-          locked: false, cancel: function () { return Promise.resolve(); },
-          getReader: function () { var done = false; return { read: function () { if (done) return Promise.resolve({ done: true, value: undefined }); done = true; return self.arrayBuffer().then(function (b) { return { done: false, value: new Uint8Array(b) }; }); }, releaseLock: function () { }, cancel: function () { done = true; return Promise.resolve(); }, closed: Promise.resolve() }; }
-        });
+        /* One big piece, as the app sends answers in one go. */
+        return this._stream || (this._stream = new win.ReadableStream({
+          pull: function (c) { return self.arrayBuffer().then(function (b) { if (b.byteLength) c.enqueue(new Uint8Array(b)); c.close(); }); }
+        }, { highWaterMark: 0 }));
       });
     }
     function Request(input, init) {
@@ -796,6 +795,7 @@
 
     lo.proxy(win);
     lo.regex(win);
+    lo.functions(win, function (code) { var result = null; send('js', code, function (r) { result = r; }, true); return result; });
 
     /* DOM */
     var matches = E.matches || E.msMatchesSelector;
@@ -963,8 +963,22 @@
     if (!win.TextEncoder) {
       win.TextEncoder = function () { this.encoding = 'utf-8'; };
       win.TextEncoder.prototype.encode = function (s) { var b = utf8(s === undefined ? '' : String(s)), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; };
-      win.TextDecoder = function (label) { this.encoding = (label || 'utf-8').toLowerCase(); };
-      win.TextDecoder.prototype.decode = function (b) { if (!b) return ''; var s = bytesToBinary(new Uint8Array(b.buffer || b, b.byteOffset || 0, b.byteLength)); try { return decodeURIComponent(escape(s)); } catch (e) { return s; } };
+      win.TextDecoder = function (label) { this.encoding = (label || 'utf-8').toLowerCase(); this.fatal = this.ignoreBOM = false; this._rest = ''; };
+      win.TextDecoder.prototype.decode = function (b, o) {
+        var s = this._rest + (b ? bytesToBinary(new Uint8Array(b.buffer || b, b.byteOffset || 0, b.byteLength)) : ''), cut;
+        this._rest = '';
+        if (!/^utf-?8$/.test(this.encoding)) return s;
+        /* A character may be split between two pieces. */
+        if (o && o.stream && (cut = /[\xC0-\xFF][\x80-\xBF]{0,2}$/.exec(s)) && cut[0].length < (cut[0] < '\xE0' ? 2 : cut[0] < '\xF0' ? 3 : 4)) { this._rest = cut[0]; s = s.slice(0, cut.index); }
+        try { return decodeURIComponent(escape(s)); } catch (e) { return s; }
+      };
+      if (win.TransformStream) ['TextDecoderStream', 'TextEncoderStream'].forEach(function (name) {
+        win[name] = function (label) {
+          var coder = name === 'TextDecoderStream' ? new TextDecoder(label) : new TextEncoder();
+          var t = new TransformStream(coder.decode ? { transform: function (b, c) { var s = coder.decode(b, { stream: true }); if (s) c.enqueue(s); }, flush: function (c) { var s = coder.decode(); if (s) c.enqueue(s); } } : { transform: function (s, c) { c.enqueue(coder.encode(s)); } });
+          this.readable = t.readable; this.writable = t.writable; this.encoding = coder.encoding;
+        };
+      });
     }
     var OldWorker = win.Worker;
     if (OldWorker) def(win, 'Worker', function (url) { return new OldWorker(/^(blob|data):/i.test(url) ? url : map('s', url, 'js')); });

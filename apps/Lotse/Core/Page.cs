@@ -93,7 +93,7 @@ namespace Lotse.Core
 
         // ---- the document ----
 
-        static readonly Regex NeedsCss = new Regex("var\\(|url\\(|gap|grid|clamp|min\\(|max\\(|inset|inline|block-|#[0-9a-f]{8}\\b|#[0-9a-f]{4}\\b|okl|color-mix|rgb\\([^,]*\\)|[dsl]v[hw]", RegexOptions.IgnoreCase);
+        static readonly Regex NeedsCss = new Regex("--|var\\(|url\\(|gap|grid|clamp|min\\(|max\\(|inset|inline|block-|#[0-9a-f]{8}\\b|#[0-9a-f]{4}\\b|okl|color-mix|rgb\\([^,]*\\)|[dsl]v[hw]", RegexOptions.IgnoreCase);
 
         static readonly Regex Refresh = new Regex("^\\s*(\\d+)[^=]*url\\s*=\\s*['\"]?([^'\"]+)", RegexOptions.IgnoreCase);
 
@@ -225,8 +225,8 @@ namespace Lotse.Core
                 string style = tag["style"];
                 if (!string.IsNullOrEmpty(style) && NeedsCss.IsMatch(style))
                 {
-                    if (style.Contains("var(")) WaitForSheets(6000);
-                    tag["style"] = css.Inline(style, Url, MapStyleUrl);
+                    if (style.Contains("--") || style.Contains("var(")) WaitForSheets(6000);
+                    tag["style"] = css.Inline(style, Url, MapStyleUrl, tag.Name, tag["class"] ?? "");
                 }
                 if (tag["srcdoc"] != null) tag["srcdoc"] = null;
                 tag.Write(html);

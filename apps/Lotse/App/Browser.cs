@@ -462,7 +462,7 @@ namespace Lotse
             s.Children.Add(Ui.Heading("Sicherheit"));
             s.Children.Add(Ui.Text("Verbindungen nutzen TLS 1.2 und prüfen Zertifikate. Die Engine des Handys bekommt aber seit Jahren keine Sicherheitsupdates mehr. Bitte kein Online-Banking.", 15, Ui.Dim));
             s.Children.Add(Ui.Heading("Bestandteile"));
-            s.Children.Add(Ui.Text("BouncyCastle (MIT), core-js (MIT), Readability (Apache 2.0), custom-elements (BSD), WebP-Decoder nach golang.org/x/image (BSD), IntersectionObserver-Polyfill (Apache 2.0/W3C), ResizeObserver-Polyfill (MIT), tslib (0BSD). Filterlisten: EasyList, EasyPrivacy, EasyList Germany, Fanboy (CC BY-SA 3.0 / GPLv3). Zertifikate: Mozilla (MPL 2.0).", 13, Ui.Dim));
+            s.Children.Add(Ui.Text("BouncyCastle (MIT), core-js (MIT), Readability (Apache 2.0), custom-elements (BSD), WebP-Decoder nach golang.org/x/image (BSD), IntersectionObserver-Polyfill (Apache 2.0/W3C), ResizeObserver-Polyfill (MIT), Streams-Polyfill (MIT), tslib (0BSD). Filterlisten: EasyList, EasyPrivacy, EasyList Germany, Fanboy (CC BY-SA 3.0 / GPLv3). Zertifikate: Mozilla (MPL 2.0).", 13, Ui.Dim));
         }
 
         string Version { get { var v = Package.Current.Id.Version; return v.Major + "." + v.Minor + "." + v.Build; } }

@@ -79,6 +79,8 @@ module.exports = {
   iterators: 'const o={[Symbol.iterator](){let i=0;return {next:()=>({done:i>2,value:i++})}}};const [a,b]=o;result=[a,b,...o]',
   bigint: 'result=String(10n+5n)',
   comments: 'result=1/*x*/+/*\n*/2//z\n<!-- old\nresult+=1',
+  'with and await': 'async function f(o){var r=[this.q];with(o){r.push(a);r.push(await b);a=(()=>c)()}r.push(o.a);return r}result=f.call({q:1},{a:1,b:Promise.resolve(2),c:3})',
+  'delete': 'const o={a:1,b:{c:2,d:3}},k="c";result=[delete o.a,delete o.b[k],delete o.x,delete o?.b?.d,o]',
   'long sum': 'result=(' + Array(3000).fill('1').join('+') + ')',
   'long chain': 'result=[1]' + '.map(x=>x+1)'.repeat(150),
   'else if': 'let x=99;' + Array(200).fill(0).map((_, i) => `if(x==${i})result=${i};`).join('else ') + 'else result=-1'

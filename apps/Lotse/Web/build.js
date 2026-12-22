@@ -12,7 +12,7 @@ const small = async code => (await minify(code, { ecma: 5, ie8: false, safari10:
     lib('core-js-bundle/minified.js'), lib('intersection-observer/intersection-observer.js'),
     lib('resize-observer-polyfill/dist/ResizeObserver.js').replace('typeof module', 'typeof undefined'),
     'if(!window.ResizeObserver)window.ResizeObserver=ResizeObserver;',
-    lib('@webcomponents/custom-elements/custom-elements.min.js'), await small(lib('tslib/tslib.js'))
+    lib('@webcomponents/custom-elements/custom-elements.min.js'), await small(lib('web-streams-polyfill/dist/polyfill.es5.js')), await small(lib('tslib/tslib.js'))
   ].join('\n;'));
   write('shim.js', await small(own('language.js') + '\n' + own('shim.js')));
   write('page.css', own('page.css'));

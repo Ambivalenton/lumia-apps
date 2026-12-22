@@ -20,9 +20,19 @@ is('function', [f(1), new f(3).made], [2, 3]);
 class C { constructor() { this.n = 1; } inc() { return ++this.n; } }
 const c = new C(), pc = new win.Proxy(c, {});
 is('class', [pc.inc(), c.n, pc instanceof C], [2, 2, true]);
+const made = new win.Proxy({}, { ownKeys: () => ['x', 'y'], get: (t, k) => k + '!' });
+is('made up', [made.x, Object.keys(made)], ['x!', ['x', 'y']]);
 const m = new win.Proxy(new Map([['x', 1]]), { get: (t, k) => k === 'size' ? t.size : t[k].bind(t) });
 is('map', [m.get('x'), m.size], [1, 1]);
 
+const items = [1, { b: 2 }], sets = [];
+const lp = new win.Proxy(items, { get(t, k, r) { return Reflect.get(t, k); }, set(t, k, v) { sets.push(String(k)); t[k] = v; return true; } });
+lp.push(4); lp[0] = 7; lp[lp.length] = 9;
+is('list', [Array.isArray(lp), lp.shift(), lp, items, sets], [true, 7, [{ b: 2 }, 4, 9], [{ b: 2 }, 4, 9], ['2', '0', '3', '0', '1', '2', 'length']]);
+is('list methods', [lp.map(x => x), lp.concat([1]).length, lp.splice(0, 1), items, lp.reverse() === lp, lp], [[{ b: 2 }, 4, 9], 4, [{ b: 2 }], [9, 4], true, [9, 4]]);
+is('delete', [lo.del(p, 'a'), Object.keys(raw), lo.del({ x: 1 }, 'x')], [true, ['double', 'twice'], true]);
+const joined = new win.Proxy({ objects: [{ a: 1 }, { b: 2 }] }, { ownKeys: () => ['a', 'b'], get: ({ objects }, n) => (objects.find(o => n in o) || {})[n] });
+is('joined', [joined.a, joined.b], [1, 2]);
 const old = (s, flags) => { const Real = RegExp; let made; const Make = function (src, fl) { if (/[uv]/.test(fl)) throw new SyntaxError(); return new Real(src, fl); }; const w = { __lo: {}, RegExp: Make }; new Function('window', fs.readFileSync(path.join(__dirname, '../../Web/language.js'), 'utf8'))(w); return w.__lo.rx(s, flags); };
 is('letters', 'Größe, 12'.match(old('\\p{L}+', 'u'))[0], 'Größe');
 is('letters in class', 'x-ä1!'.match(old('[\\p{L}\\p{N}-]+', 'u'))[0], 'x-ä1');

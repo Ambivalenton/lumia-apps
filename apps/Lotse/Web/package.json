@@ -11,9 +11,13 @@
     "core-js-bundle": "3.52.0",
     "intersection-observer": "0.12.2",
     "resize-observer-polyfill": "1.5.1",
-    "tslib": "2.8.1"
+    "tslib": "2.8.1",
+    "web-streams-polyfill": "4.5.1"
   },
   "devDependencies": {
+    "@vue/reactivity": "3.5.48",
+    "alpinejs": "3.17.6",
+    "immer": "11.2.26",
     "terser": "5.44.0"
   }
 }

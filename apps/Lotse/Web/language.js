@@ -6,14 +6,15 @@
 
   /* ---- Proxy ----
      Internet Explorer cannot intercept unknown property names. The stand-in has an accessor for every name that the
-     target has when it is made, so new names pass the handler by. Arrays stay as they are because nothing else is one. */
+     target has when it is made. New names go to the stand-in alone at first and are handed over at the next chance.
+     Lists are real arrays with accessors as elements and their own versions of the methods that change them. */
   var hiddenNames = ['__v_raw', '__v_isReactive', '__v_isReadonly', '__v_isShallow', '__v_skip', '__v_isRef'];
   function target(p) { return p !== null && (typeof p === 'object' || typeof p === 'function') && Object.prototype.hasOwnProperty.call(p, '__loTarget') ? p.__loTarget : undefined; }
 
-  function ProxyShim(t, handler) {
+  function ProxyShim(t, handler, made) {
     if (t === null || typeof t !== 'object' && typeof t !== 'function' || !handler || typeof handler !== 'object') throw new TypeError('Cannot create proxy with a non-object as target or handler');
-    if (Array.isArray(t)) return t;
-    var p;
+    if (Array.isArray(t)) return listProxy(t, handler);
+    var p, known = 0;
     if (typeof t === 'function') {
       p = function () {
         var args = Array.prototype.slice.call(arguments);
@@ -24,31 +25,191 @@
         return handler.apply ? handler.apply(t, this, args) : t.apply(this, args);
       };
       p.prototype = t.prototype;
-    } else p = Object.create(Object.getPrototypeOf(t));
+    } else p = Object.create(made && handler.getPrototypeOf ? handler.getPrototypeOf(t) : Object.getPrototypeOf(t));
     Object.defineProperty(p, '__loTarget', { value: t });
 
     function define(name, enumerable) {
       if (name === '__loTarget' || Object.prototype.hasOwnProperty.call(p, name) && (typeof t !== 'function' || !Object.getOwnPropertyDescriptor(p, name).configurable)) return;
       try {
         Object.defineProperty(p, name, {
-          get: function () { return handler.get ? handler.get(t, name, p) : t[name]; },
+          get: function () { if (hidden[name] === 1) sync(); return handler.get ? touched(handler.get(t, name, p)) : t[name]; },
           set: function (v) { if (handler.set) handler.set(t, name, v, p); else t[name] = v; },
           enumerable: enumerable, configurable: true
         });
+        if (enumerable) known++;
       } catch (e) { }
     }
-    for (var o = t; o && o !== Object.prototype && o !== Function.prototype; o = Object.getPrototypeOf(o)) {
+    /* Hands names over that were given to the stand-in only. */
+    function sync() {
+      if (typeof t === 'function') return;
+      var names = Object.keys(p);
+      if (names.length <= known) return;
+      for (var i = 0; i < names.length; i++) {
+        var d = Object.getOwnPropertyDescriptor(p, names[i]);
+        if (d.get) continue;
+        delete p[names[i]];
+        if (handler.set) handler.set(t, names[i], d.value, p); else t[names[i]] = d.value;
+        define(names[i], true);
+      }
+    }
+    Object.defineProperty(p, '__loSync', { value: sync });
+    Object.defineProperty(p, '__loDelete', { value: function (name) {
+      if (Object.prototype.propertyIsEnumerable.call(p, name)) known--;
+      delete p[name];
+      return handler.deleteProperty ? handler.deleteProperty(t, name) : delete t[name];
+    } });
+    /* The target of Immer is not the object itself, only the handler knows its names. */
+    made = made === true && handler.ownKeys && typeof t === 'object';
+    for (var o = made ? null : t; o && o !== Object.prototype && o !== Function.prototype; o = Object.getPrototypeOf(o)) {
       var names = Object.getOwnPropertyNames(o);
       if (Object.getOwnPropertySymbols) names = names.concat(Object.getOwnPropertySymbols(o));
       for (var i = 0; i < names.length; i++)
         if (names[i] !== 'constructor') define(names[i], o === t && Object.prototype.propertyIsEnumerable.call(t, names[i]));
     }
+    /* Some handlers make up everything for an empty target. */
+    if (made || handler.ownKeys && typeof t === 'object' && !Object.getOwnPropertyNames(t).length) try { Array.prototype.forEach.call(handler.ownKeys(t), function (n) { define(n, typeof n === 'string'); }); } catch (e) { }
+    /* Alpine.js joins several objects to one this way. */
+    if (handler.ownKeys && Array.isArray(t.objects)) t.objects.forEach(function (o) {
+      for (; o && o !== Object.prototype; o = Object.getPrototypeOf(o)) Object.getOwnPropertyNames(o).forEach(function (n) { if (n.slice(0, 4) !== '__lo' && n !== 'constructor') define(n, Object.prototype.propertyIsEnumerable.call(o, n)); });
+    });
     hiddenNames.forEach(function (n) { define(n, false); });
-    if (typeof Symbol === 'function' && Symbol['for']) define(Symbol['for']('immer-state'), false);
+    draft(p, handler, function () { return t; });
     if (t._ && t._.type && t._.appContext) component(t, define);
     return p;
   }
-  ProxyShim.revocable = function (t, h) { return { proxy: new ProxyShim(t, h), revoke: function () { } }; };
+  var drafts = null;
+  ProxyShim.revocable = function (t, h) {
+    var before = drafts || [];
+    drafts = before;
+    var p = new ProxyShim(t, h, true);
+    before.push(p);
+    return { proxy: p, revoke: function () { var i = before.indexOf(p); if (i >= 0) before.splice(i, 1); } };
+  };
+  /* Immer asks for this name before it looks for changes. */
+  function draft(p, handler, t) {
+    if (typeof Symbol !== 'function' || !Symbol['for']) return;
+    try {
+      Object.defineProperty(p, Symbol['for']('immer-state'), { get: function () {
+        if (!handler.get) return undefined;
+        if (drafts && drafts.length && drafts.indexOf(p) >= 0) { var all = drafts; drafts = null; try { all.forEach(function (d) { d.__loSync(); }); } finally { drafts = all; } }
+        return handler.get(t(), Symbol['for']('immer-state'), p);
+      }, configurable: true });
+    } catch (e) { }
+  }
+
+  var hidden = {};
+  hiddenNames.forEach(function (n) { hidden[n] = 1; });
+  function own(o, n) { return Object.prototype.hasOwnProperty.call(o, n); }
+  /* Whoever asks for a list also depends on its length, which has no accessor. */
+  function touched(v) { if (v !== null && typeof v === 'object' && Array.isArray(v) && own(v, '__loSync')) v.__loSync(); return v; }
+
+  /* ---- lists behind a Proxy ---- */
+  var elements = [], changed = Object.create(Array.prototype);
+  function element(i) {
+    return elements[i] || (elements[i] = {
+      get: function () { return this.__loRead(i); }, set: function (v) { this.__loWrite(i, v); }, enumerable: true, configurable: true
+    });
+  }
+  ['push', 'pop', 'shift', 'unshift', 'splice', 'sort', 'reverse', 'fill', 'copyWithin'].forEach(function (name) {
+    if (!Array.prototype[name]) return;
+    Object.defineProperty(changed, name, { value: function () { return own(this, '__loSync') ? this.__loChange(name, arguments) : Array.prototype[name].apply(this, arguments); }, configurable: true, writable: true });
+  });
+  function listProxy(t, handler) {
+    var p = [], size = 0;
+    Object.setPrototypeOf(p, changed);
+    function hide(name, value) { Object.defineProperty(p, name, { value: value }); }
+    function read(name) { return handler.get ? handler.get(t, name, p) : t[name]; }
+    function write(name, value) { if (handler.set) handler.set(t, name, value, p); else t[name] = value; }
+    /* Takes over what was written past the end, then the current length. */
+    function sync() {
+      if (p.length !== size) {
+        var extra = [], wanted = p.length;
+        for (var i = size; i < wanted; i++) if (own(p, i)) extra.push([i, p[i]]);
+        size = p.length = Math.min(size, wanted);
+        extra.forEach(function (e) { write(String(e[0]), e[1]); });
+        if (wanted < (read('length') >>> 0)) write('length', wanted);
+      }
+      fit(read('length') >>> 0);
+    }
+    function fit(length) {
+      if (length < size) p.length = length;
+      else for (var i = size; i < length; i++) Object.defineProperty(p, i, element(i));
+      size = length;
+    }
+    hide('__loTarget', t);
+    hide('__loSync', sync);
+    hide('__loRead', function (i) { return touched(read(String(i))); });
+    hide('__loWrite', function (i, v) { write(String(i), v); });
+    hide('__loDelete', function (name) { return handler.deleteProperty ? handler.deleteProperty(t, name) : delete t[name]; });
+    hide('__loChange', function (name, args) {
+      sync();
+      /* Vue must not take reading for changing as a dependency. */
+      var raw = read('__v_raw'), before = [], i;
+      if (Array.isArray(raw)) before = raw.slice(); else for (i = 0; i < size; i++) before.push(p[i]);
+      var after = before.slice(), result = Array.prototype[name].apply(after, args);
+      for (i = 0; i < after.length; i++) if (i >= before.length || after[i] !== before[i]) write(String(i), after[i]);
+      if (after.length < before.length) write('length', after.length);
+      fit(after.length);
+      return result === after ? p : result;
+    });
+    ['includes', 'indexOf', 'lastIndexOf'].concat(hiddenNames).forEach(function (n) {
+      Object.defineProperty(p, n, { get: function () { if (hidden[n] === 1) sync(); return read(n); }, configurable: true });
+    });
+    var names = Object.getOwnPropertyNames(t);
+    if (names.length > t.length + 1 || Object.getOwnPropertySymbols && Object.getOwnPropertySymbols(t).length) names.concat(Object.getOwnPropertySymbols ? Object.getOwnPropertySymbols(t) : []).forEach(function (n) {
+      if (typeof n === 'string' && (n === 'length' || /^\d+$/.test(n)) || own(p, n)) return;
+      Object.defineProperty(p, n, { get: function () { return read(n); }, set: function (v) { write(n, v); }, configurable: true });
+    });
+    draft(p, handler, function () { return t; });
+    fit(read('length') >>> 0);
+    return p;
+  }
+
+  /* "delete a.b" of the pages comes here. */
+  lo.del = function (o, name) { return o !== null && typeof o === 'object' && own(o, '__loDelete') ? o.__loDelete(name) : remove(o, name); };
+  function remove(o, name) {
+    if (o === null || o === undefined) throw new TypeError('Cannot delete a property of ' + o);
+    try { return delete o[name]; } catch (e) { return false; }
+  }
+
+  /* ---- functions from text ----
+     Tried as they are first. "compile" translates a script right away, null means it was no use. */
+  var Plain = window.Function || Function, compile = null, made = 0;
+  function translated(start, args) {
+    var last = args.length - 1, name = '__loMade' + (++made);
+    var code = compile && compile('window.' + name + '=' + start + '(' + Array.prototype.slice.call(args, 0, Math.max(last, 0)).join(',') + '\n){' + (last < 0 ? '' : args[last]) + '\n}');
+    if (!code) return null;
+    new Plain(code)();
+    var f = window[name];
+    window[name] = undefined;
+    return f;
+  }
+  function MadeFunction() {
+    try { return Plain.apply(null, arguments); }
+    catch (e) { var f = translated('function', arguments); if (f) return f; throw e; }
+  }
+  MadeFunction.prototype = Plain.prototype;
+  function AsyncFunction() {
+    var f = null;
+    if (!/\bawait\b/.test(arguments[arguments.length - 1])) try { f = Plain.apply(null, arguments); } catch (e) { }
+    if (!f && !(f = translated('async function', arguments))) throw new SyntaxError('Cannot translate the function');
+    return function () { try { return Promise.resolve(f.apply(this, arguments)); } catch (e) { return Promise.reject(e); } };
+  }
+  AsyncFunction.prototype = Object.create(Plain.prototype);
+  AsyncFunction.prototype.constructor = AsyncFunction;
+  /* An empty async function, which scripts only use to get at its constructor. */
+  lo.async = function () { return Object.setPrototypeOf(function () { return Promise.resolve(); }, AsyncFunction.prototype); };
+  lo.functions = function (win, translate) {
+    compile = translate;
+    win.Function = MadeFunction;
+    try { Object.defineProperty(Plain.prototype, 'constructor', { value: MadeFunction, configurable: true, writable: true }); } catch (e) { }
+    /* The functions of the old engine have these names, and reading them fails. */
+    var names = win.Object.getOwnPropertyNames;
+    win.Object.getOwnPropertyNames = function (o) {
+      var all = names(o);
+      return typeof o === 'function' ? all.filter(function (n) { return n !== 'caller' && n !== 'arguments'; }) : all;
+    };
+  };
 
   /* Vue 3 gives its components a nearly empty target. The names come from the description of the component. */
   function component(t, define) {

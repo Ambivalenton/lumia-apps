@@ -154,7 +154,7 @@ namespace Lotse.Core.Script
         }
 
         /// <summary>Whether a statement uses await itself.</summary>
-        static bool Waits(Node n)
+        internal static bool Waits(Node n)
         {
             if (n == null || n.T == K.Func) return false;
             if (n.T == K.Await || n.T == K.ForOf && n.Has(F.Async)) return true;
@@ -595,7 +595,7 @@ namespace Lotse.Core.Script
                 case K.Class: return Class(n);
                 case K.Unary:
                     if (n.S == "delete" && n.A.T == K.Chain) return Chain(n.A, true);
-                    if (n.S == "delete" && (n.A.T == K.Member || n.A.T == K.Index)) n.A = Place(n.A); else n.A = Low(n.A);
+                    if (n.S == "delete" && (n.A.T == K.Member || n.A.T == K.Index)) { n.A = Place(n.A); return Delete(n.A); } else n.A = Low(n.A);
                     return n;
                 case K.Update: return Update(n);
                 case K.Binary: return Binary(n);
@@ -845,7 +845,7 @@ namespace Lotse.Core.Script
             var tests = new List<Node>();
             Node self;
             var value = Link(chain.A, tests, false, out self);
-            if (delete) value = new Node(K.Unary, "delete", value);
+            if (delete) value = Delete(value);
             var test = tests[0];
             for (int i = 1; i < tests.Count; i++) test = Bin("||", test, tests[i]);
             return new Node(K.Cond, test, delete ? Id("true") : Undefined(), value);
@@ -892,8 +892,17 @@ namespace Lotse.Core.Script
 
         // ---- functions ----
 
+        /// <summary>Objects behind the stand-in for Proxy must hear of it.</summary>
+        static Node Delete(Node place)
+        {
+            if (place.T == K.Member) return Helper("del", place.A, new Node(K.Str, place.S));
+            return place.T == K.Index ? Helper("del", place.A, place.B) : new Node(K.Unary, "delete", place);
+        }
+
         Node Func(Node n, string name, bool expression)
         {
+            // Object.getPrototypeOf(async function(){}).constructor is the way to the constructor of such functions.
+            if (expression && n.Has(F.Async) && !n.Has(F.Generator) && n.S == null && n.L.Count == 0 && n.A != null && n.A.L.Count == 0) return Helper("async");
             // For new.target
             n.Raw = name;
             var scope = (Scope)n.X;
