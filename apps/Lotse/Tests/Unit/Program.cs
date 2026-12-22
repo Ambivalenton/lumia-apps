@@ -189,9 +189,18 @@ static class Program
     static void Lite()
     {
         var l = new LiteSites(File.ReadAllText(Path.Combine(root, "Assets/lite.txt")));
-        Is("ddg", l.For("https://duckduckgo.com/?t=h&q=a+b&ia=web"), "https://html.duckduckgo.com/html/?q=a+b");
-        Is("wiki", l.For("https://de.wikipedia.org/wiki/Nokia"), "https://de.m.wikipedia.org/wiki/Nokia");
-        Is("wiki done", l.For("https://de.m.wikipedia.org/wiki/Nokia"), null);
+        Is("ddg", l.For("https://duckduckgo.com/?t=h&q=a+b&ia=web"), "https://html.duckduckgo.com/html/?kl=de-de&q=a+b");
+        Is("wiki", l.For("https://de.m.wikipedia.org/wiki/Nokia"), "https://de.wikipedia.org/wiki/Nokia");
+        Is("wiki done", l.For("https://de.wikipedia.org/wiki/Nokia"), null);
+        var http = new Engine(Platform(), new RootStore()).Http;
+        Is("own name", http.AgentFor("https://de.wikipedia.org/").Split('/')[0], "Lotse");
+        Is("usual name", http.AgentFor("https://wikipedia.org.example.com/").Split('/')[0], "Mozilla");
+        Is("search google", SearchEngine.Of("https://www.google.de/search?q=a%20b&sei=x").Id + SearchEngine.Query("https://www.google.de/search?q=a%20b&sei=x"), "googlea%20b");
+        string sorry = "https://www.google.com/sorry/index?continue=https://www.google.de/search%3Fq%3Dwindows%2Bphone%26sei%3Dx&q=Egs";
+        Is("search refused", SearchEngine.Refused(sorry) + SearchEngine.Query(sorry), "Truewindows+phone");
+        Is("search other", SearchEngine.Of("https://de.search.yahoo.com/search?p=x").Id, "yahoo");
+        Is("no search", SearchEngine.Of("https://www.google.de/maps?q=x") ?? SearchEngine.Of("https://example.com/?q=x"), null);
+        foreach (var e in SearchEngine.All) Is("search " + e.Id, SearchEngine.Of(e.Prefix + "x%26y").Id + SearchEngine.Query(e.Prefix + "x%26y"), e.Id + "x%26y");
         Is("reddit", l.For("https://www.reddit.com/r/windowsphone/"), "https://old.reddit.com/r/windowsphone/");
         Is("none", l.For("https://heise.de/"), null);
     }
@@ -348,6 +357,7 @@ static class Program
             asked = head;
             string path = head.Split(' ')[1];
             if (path == "/models?limit=100") return Page("{\"data\":[{\"id\":\"claude-x\"},{\"id\":\"embed-y\"}]}");
+            if (path == "/free/models") return Page("{\"data\":[{\"id\":\"models/new-x\"},{\"id\":\"models/new-y\"}]}");
             if (head.Contains("bad")) return Reply("HTTP/1.1 401 No\r\nConnection: close\r\n\r\n", Encoding.UTF8.GetBytes("{\"error\":{\"message\":\"invalid x-api-key\"}}"));
             string events = path == "/messages"
                 ? "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"m\"}}\n\nevent: ping\ndata: {\"type\": \"ping\"}\n\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"hm\"}}\n\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"Grü\\u00df \"}}\n\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"dich\"}}\n\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}\n\n"
@@ -365,6 +375,7 @@ static class Program
         var other = new ChatService { Name = "Andere", Root = "http://127.0.0.1:" + port };
         Is("chat openai", other.Ask(http, "k2", "g", talk, null, null), "Hallo\n\n[Die Antwort war zu lang und ist hier abgeschnitten.]");
         Has("chat bearer", asked, "Authorization: Bearer k2");
+        Is("chat free models first", string.Join(",", new ChatService { Name = "G", Prefer = "y", Root = "http://127.0.0.1:" + port + "/free" }.Models(http, "k")), "new-y,new-x");
         try { other.Ask(http, "bad", "g", talk, null, null); Is("chat error", "none", "error"); }
         catch (IOException e) { Is("chat error", e.Message, "Der Schlüssel wird nicht angenommen. invalid x-api-key"); }
         try { ChatService.Fire(http, "https://evil.example/", "t", "x"); Is("order address", "sent", "refused"); }

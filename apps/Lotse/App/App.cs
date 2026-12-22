@@ -26,13 +26,15 @@ namespace Lotse
             UnhandledException += (s, e) => { if (browser != null) { e.Handled = true; browser.Device.Log("Fehler: " + e.Message); browser.Status("Fehler: " + e.Message); } };
         }
 
-        protected override async void OnLaunched(LaunchActivatedEventArgs e) { await Show(); }
+        protected override async void OnLaunched(LaunchActivatedEventArgs e) { await Show(); if (browser != null && !string.IsNullOrEmpty(e.Arguments)) browser.Command(e.Arguments); }
 
         protected override async void OnActivated(IActivatedEventArgs e)
         {
             await Show();
             var saved = e as FileSavePickerContinuationEventArgs;
-            if (saved != null) Files.Saved(browser, saved);
+            var link = e as ProtocolActivatedEventArgs;
+            if (link != null && browser != null) browser.Command(link.Uri.OriginalString);
+            if (saved != null && browser != null) Files.Saved(browser, saved);
         }
 
         async Task Show()

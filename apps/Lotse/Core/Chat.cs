@@ -15,6 +15,10 @@ namespace Lotse.Core
     public class ChatService
     {
         public string Id, Name, Root, KeyPage, DefaultModel;
+        /// <summary>How to get a key, where that differs from the usual.</summary>
+        public string Note;
+        /// <summary>Models with this in their name come first: those that the free allowance covers.</summary>
+        public string Prefer;
         /// <summary>Anthropic's own format; the others share the one of OpenAI.</summary>
         public bool Anthropic;
 
@@ -22,7 +26,8 @@ namespace Lotse.Core
         {
             new ChatService { Id = "claude", Name = "Claude", Root = "https://api.anthropic.com/v1", KeyPage = "platform.claude.com", DefaultModel = "claude-opus-5-6", Anthropic = true },
             new ChatService { Id = "openai", Name = "ChatGPT", Root = "https://api.openai.com/v1", KeyPage = "platform.openai.com" },
-            new ChatService { Id = "gemini", Name = "Gemini", Root = "https://generativelanguage.googleapis.com/v1beta/openai", KeyPage = "aistudio.google.com" },
+            new ChatService { Id = "gemini", Name = "Gemini", Root = "https://generativelanguage.googleapis.com/v1beta/openai", KeyPage = "aistudio.google.com", DefaultModel = "gemini-3.8-flash", Prefer = "flash",
+                Note = "Gemini geht kostenlos: Melde dich dort mit deinem Google-Konto an und leg einen Schlüssel an, ohne eine Abrechnung einzurichten. Dann gilt das kostenlose Kontingent mit einer Obergrenze pro Tag. Google darf Fragen und Antworten daraus zum Verbessern seiner Produkte nutzen, schreib also nichts Vertrauliches." },
             new ChatService { Id = "mistral", Name = "Mistral", Root = "https://api.mistral.ai/v1", KeyPage = "console.mistral.ai" }
         };
 
@@ -40,11 +45,11 @@ namespace Lotse.Core
         public List<string> Models(HttpClient http, string key)
         {
             var response = http.Send(Request(Anthropic ? "/models?limit=100" : "/models", key));
-            Check(response);
+            Check(response, this);
             var ids = Parse(response.Text())["data"].Items.OrderByDescending(m => m["created"].Text ?? "").Select(m => m["id"].Text ?? "").Select(i => i.StartsWith("models/") ? i.Substring(7) : i).Distinct();
             // The lists also hold models for pictures, speech and search.
             var no = new[] { "embed", "whisper", "tts", "dall-e", "image", "audio", "realtime", "moderation", "transcribe", "sora", "veo", "imagen", "ocr", "babbage", "davinci", "aqa", "live", "instruct" };
-            return ids.Where(i => i != "" && !no.Any(n => i.Contains(n))).ToList();
+            return ids.Where(i => i != "" && !no.Any(n => i.Contains(n))).OrderBy(i => Prefer == null || i.Contains(Prefer) ? 0 : 1).ToList();
         }
 
         public string Body(string model, List<ChatMessage> messages)
@@ -101,7 +106,7 @@ namespace Lotse.Core
                 if (part != null) part(text);
             });
             var response = http.Send(request);
-            Check(response);
+            Check(response, this);
             if (error != null) throw new IOException(Name + ": " + error);
             string note = stop == "refusal" || stop == "content_filter" ? "[" + Name + " beantwortet das nicht.]" : stop == "max_tokens" || stop == "length" ? "[Die Antwort war zu lang und ist hier abgeschnitten.]" : answer.Length == 0 ? "[Leere Antwort]" : "";
             if (note != "") { if (answer.Length > 0) note = "\n\n" + note; answer.Append(note); if (part != null) part(note); }
@@ -124,12 +129,12 @@ namespace Lotse.Core
 
         static JsonValue Parse(string text) { try { return JsonValue.Parse(text); } catch (FormatException) { throw new IOException("Die Antwort ist unverständlich."); } }
 
-        static void Check(HttpResponse response)
+        static void Check(HttpResponse response, ChatService service = null)
         {
             if (response.Ok) return;
             string message = null;
             try { var e = JsonValue.Parse(response.Text()); message = e["error"]["message"].Text ?? e[0]["error"]["message"].Text ?? e["message"].Text; } catch (FormatException) { }
-            throw new IOException((response.Status == 401 || response.Status == 403 ? "Der Schlüssel wird nicht angenommen. " : response.Status == 429 ? "Zu viele Anfragen oder kein Guthaben. " : "Fehler " + response.Status + ". ") + message);
+            throw new IOException((response.Status == 401 || response.Status == 403 ? "Der Schlüssel wird nicht angenommen. " : response.Status == 429 ? (service != null && service.Prefer != null ? "Das Kontingent ist gerade aufgebraucht. Warte kurz oder nimm ein anderes Modell. " : "Zu viele Anfragen oder kein Guthaben. ") : "Fehler " + response.Status + ". ") + message);
         }
 
         /// <summary>Splits what is written to it into lines.</summary>

@@ -49,20 +49,9 @@ namespace Lotse
         readonly List<Action> screens = new List<Action>(); // for the Back key: how to show the previous screen
         readonly HashSet<string> probed = new HashSet<string>();
         bool typing;
+        Action offer;
 
-        public string SearchPrefix
-        {
-            get
-            {
-                switch (Store.Get("search", "ddg"))
-                {
-                    case "google": return "https://www.google.de/search?q=";
-                    case "bing": return "https://www.bing.com/search?q=";
-                    case "startpage": return "https://www.startpage.com/do/search?q=";
-                    default: return "https://html.duckduckgo.com/html/?q=";
-                }
-            }
-        }
+        SearchEngine Searcher { get { return SearchEngine.For(Store.Get("search", "ddg")); } }
 
         public Browser(StorageFolder folder, StorageFolder downloads)
         {
@@ -104,7 +93,7 @@ namespace Lotse
             {
                 if (e.Key != VirtualKey.Enter) return;
                 e.Handled = true;
-                string url = Urls.FromInput(address.Text, SearchPrefix);
+                string url = Urls.FromInput(address.Text, Searcher.Prefix);
                 typing = false;
                 active.Wake();
                 Focus(active.View);
@@ -130,7 +119,7 @@ namespace Lotse
             middle.Children.Add(Views);
             middle.Children.Add(home);
             statusBox = new Border { Background = Ui.Panel, Padding = new Thickness(10, 4, 10, 6), Child = status, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed };
-            statusBox.Tapped += (s, e) => statusBox.Visibility = Visibility.Collapsed;
+            statusBox.Tapped += (s, e) => { statusBox.Visibility = Visibility.Collapsed; var go = offer; offer = null; if (go != null) go(); };
             middle.Children.Add(statusBox);
             Grid.SetRowSpan(screen, 2);
             Children.Add(screen);
@@ -234,8 +223,43 @@ namespace Lotse
             else if (status.Text.StartsWith("Übersetze")) statusBox.Visibility = Visibility.Collapsed;
         }
 
+        /// <summary>A note at the lower edge that does something when tapped and stays until then.</summary>
+        void Offer(string text, Action action)
+        {
+            offer = action;
+            status.Text = text;
+            statusBox.Visibility = Visibility.Visible;
+        }
+
+        /// <summary>Google sometimes shows a check instead of results. Then another engine is one tap away.</summary>
+        public async void CheckSearch(Tab tab, string url)
+        {
+            var engine = SearchEngine.Of(url);
+            string query = SearchEngine.Query(url);
+            if (engine == null || engine.Id != "google" || query == null) return;
+            if (!SearchEngine.Refused(url))
+            {
+                await Task.Delay(12000);
+                if (tab != active || tab.Current == null || tab.Url != url || await tab.Eval("document.querySelector('#search,#rso,#main a[href*=\"http\"]')?'1':'0'") != "0") return;
+            }
+            if (tab == active) Offer("Google zeigt gerade keine Treffer. Hier tippen, um dasselbe mit " + SearchEngine.All[0].Name + " zu suchen.", () => Open(SearchEngine.All[0].Prefix + query));
+        }
+
+        /// <summary>Starts from outside, for example from the search key: lotse:suche or lotse:suche?q=words.</summary>
+        public void Command(string text)
+        {
+            if (!text.StartsWith("lotse:suche")) return;
+            int at = text.IndexOf("?q=", StringComparison.Ordinal);
+            string query = at < 0 ? "" : text.Substring(at + 3);
+            if (query != "") { Open(Searcher.Prefix + Uri.EscapeDataString(Uri.UnescapeDataString(query.Replace('+', ' ')))); return; }
+            ShowHome();
+            address.Text = "";
+            Focus(address);
+        }
+
         public async void Status(string text)
         {
+            offer = null;
             status.Text = text;
             statusBox.Visibility = Visibility.Visible;
             await Task.Delay(6000);
@@ -246,6 +270,7 @@ namespace Lotse
         {
             CloseScreens();
             home.Visibility = Visibility.Collapsed;
+            if (offer != null) { offer = null; statusBox.Visibility = Visibility.Collapsed; }
             active.Go(url);
             Refresh();
         }
@@ -289,7 +314,7 @@ namespace Lotse
         void SetMode(string mode)
         {
             if (active.Current == null) return;
-            Store.SetMode(Urls.Site(Urls.Host(active.Url)), mode == Store.Get("mode", "m") ? null : mode);
+            Store.SetMode(Urls.Site(Urls.Host(active.Url)), mode == active.DefaultMode(active.Url) ? null : mode);
             CloseScreens();
             active.Reload();
         }
@@ -308,8 +333,8 @@ namespace Lotse
             home.Children.Clear();
             var stack = new StackPanel { Margin = new Thickness(16, 12, 16, 40) };
             stack.Children.Add(Ui.Heading("Lotse"));
-            Tiles(stack, "KI-Chat", new[] { "Claude|chat:claude|#D97757", "ChatGPT|chat:openai|#10A37F", "Gemini|chat:gemini|#4285F4", "Mistral|chat:mistral|#FA500F", "Auftrag an Claude|chat:order|#8C4A32", "Lumia-Apps|https://github.com/" + Repository + "/releases|#444C56" });
-            Tiles(stack, "Schnell und leicht", new[] { "DuckDuckGo|https://html.duckduckgo.com/html/|#DE5833", "Wikipedia|https://de.m.wikipedia.org/|#54595D", "Tagesschau|https://www.tagesschau.de/|#003366", "heise|https://www.heise.de/|#0A5EA8", "Reddit|https://old.reddit.com/r/windowsphone/|#FF4500", "Wetter|https://wttr.in/?0&lang=de|#2D7DD2" });
+            Tiles(stack, "KI-Chat", new[] { "Gemini|chat:gemini|#4285F4", "Claude|chat:claude|#D97757", "ChatGPT|chat:openai|#10A37F", "Mistral|chat:mistral|#FA500F", "Auftrag an Claude|chat:order|#8C4A32", "Lumia-Apps|https://github.com/" + Repository + "/releases|#444C56" });
+            Tiles(stack, "Schnell und leicht", new[] { "DuckDuckGo|https://html.duckduckgo.com/html/|#DE5833", "Google|https://www.google.de/|#4285F4", "Wikipedia|https://de.wikipedia.org/|#54595D", "Tagesschau|https://www.tagesschau.de/|#003366", "heise|https://www.heise.de/|#0A5EA8", "Reddit|https://old.reddit.com/r/windowsphone/|#FF4500", "Wetter|https://wttr.in/?0&lang=de|#2D7DD2" });
             if (Store.Bookmarks.Count > 0) Tiles(stack, "Lesezeichen", Store.Bookmarks.Take(12).Select(b => b.Title.Replace('|', ' ') + "|" + b.Url.Replace("|", "%7C") + "|#29506D"));
             home.Children.Add(new ScrollViewer { Content = stack });
             home.Visibility = Visibility.Visible;
@@ -379,6 +404,8 @@ namespace Lotse
                 s.Children.Add(Ui.Choice("Darstellung von " + site, new[] { "Modern: Skripte werden übersetzt", "Schnell: ohne Skripte der Seite", "Original: alte Engine des Handys" }, mode == "f" ? 1 : mode == "o" ? 2 : 0, i => SetMode(i == 1 ? "f" : i == 2 ? "o" : "m")));
                 s.Children.Add(Ui.Row("Neu laden", null, () => { CloseScreens(); active.Reload(); }));
                 if (active.CanGoForward) s.Children.Add(Ui.Row("Vorwärts", null, () => { CloseScreens(); active.Forward(); }));
+                var engine = SearchEngine.Of(active.Url);
+                if (engine != null) s.Children.Add(Ui.Row("Mit anderer Suchmaschine suchen", null, () => Push(() => ShowEngines(engine, SearchEngine.Query(active.Url)))));
                 s.Children.Add(Ui.Row("Leseansicht", "Nur der Artikel, ohne Drumherum", Read));
                 s.Children.Add(Ui.Row("Auf der Seite suchen", null, () => Push(ShowFind)));
                 bool marked = Store.Bookmarks.Any(b => b.Url == active.Url);
@@ -405,6 +432,16 @@ namespace Lotse
             s.Children.Add(Ui.Row("Einstellungen", null, () => Push(ShowSettings)));
             s.Children.Add(Ui.Row("Nach Update suchen", "Version " + Version, () => Update()));
             s.Children.Add(Ui.Row("Diagnose", "Testet, was auf diesem Handy funktioniert", () => Push(ShowDiagnosis)));
+        }
+
+        void ShowEngines(SearchEngine current, string query)
+        {
+            var s = NewScreen("Suchen mit");
+            foreach (var engine in SearchEngine.All.Where(e => e != current && query != null))
+            {
+                string url = engine.Prefix + query;
+                s.Children.Add(Ui.Row(engine.Name, null, () => Open(url)));
+            }
         }
 
         void ShowList(string title, List<Bookmark> list, bool canDelete)
@@ -449,8 +486,8 @@ namespace Lotse
         void ShowSettings()
         {
             var s = NewScreen("Einstellungen");
-            var engines = new[] { "ddg", "google", "bing", "startpage" };
-            s.Children.Add(Ui.Choice("Suchmaschine", new[] { "DuckDuckGo (leichte Ausgabe)", "Google", "Bing", "Startpage" }, Math.Max(0, Array.IndexOf(engines, Store.Get("search", "ddg"))), i => Store.Set("search", engines[i])));
+            var engines = SearchEngine.All;
+            s.Children.Add(Ui.Choice("Suchmaschine", engines.Select(e => e.Id == "ddg" ? e.Name + " (leichte Ausgabe)" : e.Name).ToArray(), Array.IndexOf(engines, Searcher), i => Store.Set("search", engines[i].Id)));
             var modes = new[] { "m", "f", "o" };
             s.Children.Add(Ui.Choice("Seiten normalerweise öffnen", new[] { "Modern", "Schnell (ohne Skripte)", "Original (alte Engine)" }, Math.Max(0, Array.IndexOf(modes, Store.Get("mode", "m"))), i => Store.Set("mode", modes[i])));
             s.Children.Add(Ui.Switch("Lite-Versionen bevorzugen", Engine.Lite.Count + " bekannte Seiten, zum Beispiel Wikipedia und Reddit", Engine.UseLite, on => { Engine.UseLite = on; Store.Set("lite", on); }));
@@ -507,7 +544,7 @@ namespace Lotse
             string compiled = await Work.Run(() => Engine.Translate("const f = async ({a, ...b}) => `${a?.c ?? b.d}`;", false));
             add("Übersetzer: " + (compiled.Contains("=>") ? "nicht übersetzt" : "ok") + " in " + watch.ElapsedMilliseconds + " ms");
             add("  bisher " + Engine.Translated + " Skripte in " + Engine.TranslationTime + " ms, " + Engine.NotTranslated + " Fehler");
-            foreach (var url in new[] { "https://api.github.com/", "https://de.m.wikipedia.org/", "https://claude.ai/", "https://letsencrypt.org/" })
+            foreach (var url in new[] { "https://api.github.com/", "https://de.wikipedia.org/", "https://claude.ai/", "https://letsencrypt.org/" })
             {
                 watch.Restart();
                 add(url + ": " + await Work.Run(() =>

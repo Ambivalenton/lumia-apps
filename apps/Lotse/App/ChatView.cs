@@ -20,7 +20,7 @@ namespace Lotse
         readonly Dictionary<string, List<ChatMessage>> talks = new Dictionary<string, List<ChatMessage>>();
         bool busy, stop;
 
-        public ChatView(Browser browser) { this.browser = browser; service = ChatService.All.FirstOrDefault(s => s.Id == browser.Store.Get("chat", "claude")) ?? ChatService.All[0]; }
+        public ChatView(Browser browser) { this.browser = browser; service = ChatService.All.FirstOrDefault(s => s.Id == browser.Store.Get("chat", "gemini")) ?? ChatService.All[0]; }
 
         // ---- keys, kept in the safe of the phone ----
 
@@ -128,11 +128,11 @@ namespace Lotse
         void Setup()
         {
             var s = browser.NewScreen(service.Name);
-            s.Children.Add(Ui.Text("Der Chat nutzt die Programmierschnittstelle von " + service.Name + ". Dafür brauchst du einen API-Schlüssel von " + service.KeyPage + ". Den legst du am besten auf einem anderen Gerät an. Die Nutzung rechnet der Anbieter getrennt von einem Abo ab.", 16));
+            s.Children.Add(Ui.Text("Der Chat nutzt die Programmierschnittstelle von " + service.Name + ". Dafür brauchst du einen API-Schlüssel von " + service.KeyPage + ". Den legst du am besten auf einem anderen Gerät an. " + (service.Note ?? "Die Nutzung rechnet der Anbieter getrennt von einem Abo ab."), 16));
             var box = Box("API-Schlüssel", false);
             s.Children.Add(box);
             s.Children.Add(Ui.Tap(Ui.Text("Speichern"), () => { if (box.Text.Trim() == "") return; SetKey(service.Id, box.Text); Show(); }, Ui.Accent));
-            s.Children.Add(Ui.Text("Der Schlüssel bleibt im Tresor dieses Handys und geht nur an " + service.Name + ". Setz beim Anbieter ein Ausgabenlimit.", 14, Ui.Dim));
+            s.Children.Add(Ui.Text("Der Schlüssel bleibt im Tresor dieses Handys und geht nur an " + service.Name + "." + (service.Note == null ? " Setz beim Anbieter ein Ausgabenlimit." : ""), 14, Ui.Dim));
         }
 
         async void Settings()
@@ -148,7 +148,7 @@ namespace Lotse
             try
             {
                 var models = await Background.Run(() => current.Models(browser.Engine.Http, key));
-                wait.Text = "Größere Modelle kosten mehr.";
+                wait.Text = current.Prefer == null ? "Größere Modelle kosten mehr." : "Oben stehen die Modelle mit \u201E" + current.Prefer + "\u201C im Namen. Sie gehören meist zum kostenlosen Kontingent.";
                 foreach (var id in models)
                 {
                     string m = id;

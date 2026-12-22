@@ -22,6 +22,11 @@ namespace Lotse.Core
             }
         }
 
+        static readonly HashSet<string> plain = new HashSet<string> { "wikipedia.org", "wiktionary.org", "duckduckgo.com" };
+
+        /// <summary>Sites that show everything without their scripts and open much faster that way.</summary>
+        public static bool WorksWithoutScripts(string url) { return plain.Contains(Urls.Site(Urls.Host(url))); }
+
         public int Count { get { return sites.Count; } }
 
         /// <summary>The light address, or null when the site has none (or this already is it).</summary>

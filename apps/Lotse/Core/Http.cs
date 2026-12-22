@@ -132,6 +132,15 @@ namespace Lotse.Core
         public const string DefaultUserAgent =
             "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Mobile Safari/537.36";
 
+        /// <summary>
+        /// Most sites only answer names that they know. These here take a program that calls itself Chrome and does not
+        /// behave like it for a robot, but serve one that says what it is.
+        /// </summary>
+        const string OwnName = "Lotse/1.0 (Windows Phone 8.1; Mobile)";
+        static readonly string[] KnowsUs = { "wikipedia.org", "wikimedia.org", "wiktionary.org", "wikivoyage.org", "wikibooks.org", "wikiquote.org", "wikisource.org", "wikinews.org", "wikiversity.org", "wikidata.org", "mediawiki.org", "duckduckgo.com" };
+
+        public string AgentFor(string url) { return Array.IndexOf(KnowsUs, Urls.Site(Urls.Host(url))) >= 0 ? OwnName : UserAgent; }
+
         public HttpClient(IPlatform platform, Tls tls)
         {
             this.platform = platform;
@@ -242,7 +251,7 @@ namespace Lotse.Core
             var head = new StringBuilder();
             head.Append(method).Append(' ').Append(uri.PathAndQuery).Append(" HTTP/1.1\r\nHost: ").Append(uri.Host);
             if (!uri.IsDefaultPort) head.Append(':').Append(uri.Port);
-            head.Append("\r\nUser-Agent: ").Append(request.UserAgent ?? UserAgent);
+            head.Append("\r\nUser-Agent: ").Append(request.UserAgent ?? AgentFor(url));
             head.Append("\r\nAccept: ").Append(request.Accept);
             head.Append("\r\nAccept-Language: de-DE,de;q=0.9,en;q=0.7");
             head.Append("\r\nAccept-Encoding: gzip, deflate\r\nConnection: keep-alive");

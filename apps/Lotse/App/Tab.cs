@@ -59,7 +59,13 @@ namespace Lotse
         public string Mode(string url)
         {
             string mode;
-            return browser.Store.Modes.TryGetValue(Urls.Site(Urls.Host(url)), out mode) ? mode : browser.Store.Get("mode", "m");
+            return browser.Store.Modes.TryGetValue(Urls.Site(Urls.Host(url)), out mode) ? mode : DefaultMode(url);
+        }
+
+        public string DefaultMode(string url)
+        {
+            string mode = browser.Store.Get("mode", "m");
+            return mode == "m" && LiteSites.WorksWithoutScripts(url) ? "f" : mode;
         }
 
         void Starting(WebView sender, WebViewNavigationStartingEventArgs e)
@@ -155,6 +161,7 @@ namespace Lotse
             // Old pages would keep too much in memory.
             for (int i = 0; i < Entries.Count; i++) if (Math.Abs(i - Index) > 6) Entries[i].Page = null;
             Show(entry);
+            browser.CheckSearch(this, entry.Url);
         }
 
         async void Show(Entry entry)

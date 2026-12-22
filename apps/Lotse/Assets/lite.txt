@@ -1,7 +1,6 @@
 # Leichte Ausgaben bekannter Seiten. Format: Name | Muster (regulärer Ausdruck) | Ersatz
-DuckDuckGo | ^https?://(?:www\.|start\.)?duckduckgo\.com/(?:html/?)?\?(?:.*&)?q=([^&]+).*$ | https://html.duckduckgo.com/html/?q=$1
-Wikipedia | ^https?://(\w+)\.wikipedia\.org/ | https://$1.m.wikipedia.org/
-Wiktionary | ^https?://(\w+)\.wiktionary\.org/ | https://$1.m.wiktionary.org/
+DuckDuckGo | ^https?://(?:www\.|start\.)?duckduckgo\.com/(?:html/?)?\?(?:.*&)?q=([^&]+).*$ | https://html.duckduckgo.com/html/?kl=de-de&q=$1
+Wikipedia | ^https?://(\w+)\.m\.(wikipedia|wiktionary)\.org/ | https://$1.$2.org/
 Reddit | ^https?://(?:www\.|new\.|m\.)?reddit\.com/ | https://old.reddit.com/
 CNN | ^https?://(?:www\.|edition\.)?cnn\.com/?$ | https://lite.cnn.com/
 NPR | ^https?://(?:www\.)?npr\.org/?$ | https://text.npr.org/

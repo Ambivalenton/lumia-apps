@@ -275,7 +275,7 @@ namespace Lotse.Core
             html.Append("<meta charset=\"utf-8\"><meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">");
             html.Append("<script>window.__lo={page:\"").Append(Id).Append("\",url:").Append(Json.Text(Url)).Append(",base:").Append(Json.Text(baseUrl))
                 .Append(",cookie:").Append(Json.Text(engine.Http.Cookies.ForScript(Url))).Append(",storage:").Append(Mode == PageMode.Modern ? Json.Text(engine.ReadStorage(Url)) : "\"{}\"").Append(",modern:").Append(Mode == PageMode.Modern ? "1" : "0")
-                .Append(",frame:").Append(TopUrl == Url ? "0" : "1").Append(",ua:").Append(Json.Text(engine.Http.UserAgent)).Append("}</script>");
+                .Append(",frame:").Append(TopUrl == Url ? "0" : "1").Append(",ua:").Append(Json.Text(engine.Http.AgentFor(Url))).Append("}</script>");
             foreach (var file in Mode == PageMode.Modern ? new[] { "polyfills.js", "shim.js" } : new[] { "shim.js" })
                 html.Append("<script src=\"/a/").Append(engine.AssetVersion).Append('/').Append(file).Append("\"></script>");
             html.Append("<link rel=\"stylesheet\" href=\"/a/").Append(engine.AssetVersion).Append("/page.css\">").Append(Marker);

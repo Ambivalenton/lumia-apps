@@ -25,6 +25,12 @@
         </m3:DefaultTile>
         <m3:SplashScreen Image="Assets\SplashScreen.png" BackgroundColor="#121820" />
       </m3:VisualElements>
+      <Extensions>
+        <!-- lotse:suche opens the search, for example from the search key. -->
+        <Extension Category="windows.protocol">
+          <Protocol Name="lotse" />
+        </Extension>
+      </Extensions>
     </Application>
   </Applications>
   <Capabilities>
