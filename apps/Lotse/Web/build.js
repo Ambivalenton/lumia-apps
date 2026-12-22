@@ -8,7 +8,6 @@ const small = async code => (await minify(code, { ecma: 5, ie8: false, safari10:
 (async () => {
   fs.mkdirSync(out, { recursive: true });
   const write = (name, text) => { fs.writeFileSync(path.join(out, name), text); console.log(name, Math.round(text.length / 1024) + ' KB'); };
-  write('core.js', lib('core-js-bundle/minified.js')); // for the compiler, which runs outside of pages
   write('polyfills.js', [
     lib('core-js-bundle/minified.js'), lib('intersection-observer/intersection-observer.js'),
     lib('resize-observer-polyfill/dist/ResizeObserver.js').replace('typeof module', 'typeof undefined'),
@@ -17,8 +16,6 @@ const small = async code => (await minify(code, { ecma: 5, ie8: false, safari10:
   ].join('\n;'));
   write('shim.js', await small(own('language.js') + '\n' + own('shim.js')));
   write('page.css', own('page.css'));
-  write('compiler.js', await small(own('compiler.js')));
-  for (const f of ['compiler.html', 'probe.html']) write(f, own(f));
-  write('typescript.js', await small(lib('typescript/lib/typescript.js')));
+  write('probe.html', own('probe.html'));
   write('reader.js', await small(lib('@mozilla/readability/Readability.js') + '\n' + own('reader.js')));
 })().catch(e => { console.error(e); process.exit(1); });

@@ -15,14 +15,6 @@ using System.Windows.Forms;
 using Lotse.Core;
 using Microsoft.Win32;
 
-/// <summary>window.external of the compiler page. COM only accepts public classes outside of others.</summary>
-[ComVisible(true)]
-public class External
-{
-    internal Action<string> Received;
-    public void notify(string text) { Received(text); }
-}
-
 /// <summary>
 /// Runs the browser core with the Internet Explorer 11 engine of Windows, the desktop sibling of the engine in the
 /// phone. Usage: Trident.exe [apps/Lotse] [output folder] [features | name=address ...]
@@ -37,53 +29,6 @@ static class Program
     static bool completed;
     static string doing = "start";
     static readonly List<string> navigations = new List<string>();
-
-    /// <summary>The compiler page in a second, invisible browser, as in the app.</summary>
-    class PageCompiler : IScriptCompiler
-    {
-        readonly WebBrowser browser = new WebBrowser { ScriptErrorsSuppressed = true };
-        readonly Dictionary<string, TaskCompletionSource<string>> waiting = new Dictionary<string, TaskCompletionSource<string>>();
-        readonly ManualResetEvent ready = new ManualResetEvent(false);
-        readonly Control ui;
-        public long Milliseconds;
-        public int Count, Failed;
-        int next;
-
-        public PageCompiler(Form form, string address)
-        {
-            ui = form;
-            browser.Size = new Size(1, 1);
-            form.Controls.Add(browser);
-            browser.ObjectForScripting = new External { Received = Received };
-            browser.Navigate(address);
-        }
-
-        void Received(string text)
-        {
-            var p = text.Split(new[] { ' ' }, 3);
-            if (p[0] == "ready") { Console.WriteLine("compiler " + text); ready.Set(); return; }
-            if (p[0] == "broken") { Console.WriteLine("compiler " + text); return; }
-            TaskCompletionSource<string> task;
-            lock (waiting) if (!waiting.TryGetValue(p[1], out task)) return;
-            if (p[0] == "done") { Milliseconds += long.Parse(p[2]); Count++; }
-            else { Failed++; platform.Log("compile: " + p[2]); }
-            ui.BeginInvoke(new Action(() =>
-            {
-                string code = (string)browser.Document.InvokeScript("take", new object[] { p[1] });
-                task.TrySetResult(p[0] == "done" ? code : null);
-            }));
-        }
-
-        public string Compile(string source, bool module)
-        {
-            if (!ready.WaitOne(30000)) return null;
-            string id = Interlocked.Increment(ref next).ToString();
-            var task = new TaskCompletionSource<string>();
-            lock (waiting) waiting[id] = task;
-            ui.BeginInvoke(new Action(() => browser.Document.InvokeScript("start", new object[] { id, source, module ? "1" : "0" })));
-            return task.Task.Wait(60000) ? task.Task.Result : null;
-        }
-    }
 
     [STAThread]
     static int Main(string[] args)
@@ -120,8 +65,6 @@ static class Program
         view = new WebBrowser { ScriptErrorsSuppressed = true, Dock = DockStyle.Fill };
         form.Controls.Add(view);
         form.Show();
-        var compiler = new PageCompiler(form, local + "/a/1/compiler.html");
-        engine.Compiler = compiler;
         view.Navigating += (s, e) =>
         {
             string url = e.Url.ToString();
@@ -135,7 +78,7 @@ static class Program
 
         int bad = 0;
         if (args[2] == "features") bad = Features();
-        else foreach (var site in args.Skip(2)) Site(site.Substring(0, site.IndexOf('=')), site.Substring(site.IndexOf('=') + 1), compiler);
+        else foreach (var site in args.Skip(2)) Site(site.Substring(0, site.IndexOf('=')), site.Substring(site.IndexOf('=') + 1));
         return bad;
     }
 
@@ -213,13 +156,13 @@ static class Program
         return task.GetAwaiter().GetResult();
     }
 
-    static void Site(string name, string url, PageCompiler compiler)
+    static void Site(string name, string url)
     {
         var mode = PageMode.Modern;
         if (name.EndsWith("!")) { mode = PageMode.Fast; name = name.TrimEnd('!') + "-schnell"; }
         lock (platform.Messages) platform.Messages.Clear();
         lock (navigations) navigations.Clear();
-        long before = compiler.Milliseconds;
+        long before = engine.TranslationTime;
         var t = Stopwatch.StartNew();
         string line;
         try
@@ -243,7 +186,7 @@ static class Program
             }
             Shot(name);
             string text = Eval("(document.body.innerText||'').replace(/\\s+/g,' ')");
-            line = name + " | " + t.ElapsedMilliseconds + " ms | compile " + (compiler.Milliseconds - before) + " ms | blocked " + page.Blocked + " | text " + text.Length + " | " + page.Title + " | " + page.Url +
+            line = name + " | " + t.ElapsedMilliseconds + " ms | compile " + (engine.TranslationTime - before) + " ms | blocked " + page.Blocked + " | text " + text.Length + " | " + page.Title + " | " + page.Url +
                 "\n    " + text.Substring(0, Math.Min(220, text.Length));
             string errors = Eval("(window.__lo&&__lo.errors||[]).slice(0,6).join('\\n    E ')");
             if (errors != "") line += "\n    E " + errors;

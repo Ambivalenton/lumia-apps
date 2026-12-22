@@ -7,7 +7,7 @@ Ein Browser für Windows Phone 8.1. Er zeigt Seiten mit der eingebauten Internet
 | `Core/Tls.cs`, `Http.cs` | Eigenes TLS 1.2 mit aktuellen Mozilla-Zertifikaten, HTTP, Cookies, Zwischenspeicher |
 | `Core/AdBlock.cs` | Filterlisten im EasyList-Format |
 | `Core/Html.cs`, `Page.cs`, `Css.cs` | Schreiben Seiten um: CSS-Variablen, Grid, verschachtelte Regeln und mehr |
-| `Web/compiler.js` | Übersetzt heutiges JavaScript mit TypeScript nach ES5 |
+| `Core/Script*.cs` | Übersetzt heutiges JavaScript nach ES5, rund 40-mal schneller als TypeScript in der alten Engine |
 | `Web/language.js` | Ersatz für `Proxy`, neue reguläre Ausdrücke und Selektoren |
 | `Web/shim.js` | Ergänzt fehlende Browserfunktionen wie `fetch`, Module und `history` |
 | `Core/Engine.cs` | Beantwortet jede Anfrage der Seite. Die Engine geht nie selbst ins Netz, außer in der Darstellung „Original“ |
@@ -35,4 +35,4 @@ Die Webseiten der KI-Anbieter prüfen, ob der Browser aktuell ist. claude.ai lä
 
 ## Fremde Bestandteile
 
-BouncyCastle (MIT), WebP-Decoder nach golang.org/x/image (BSD), TypeScript (Apache 2.0), core-js (MIT), Readability (Apache 2.0), custom-elements (BSD), intersection-observer (W3C), resize-observer-polyfill (MIT), tslib (0BSD). Filterlisten: [EasyList, EasyList Germany, EasyPrivacy](https://easylist.to/) und Fanboy's Cookiemonster (GPLv3 oder CC BY-SA 3.0). Zertifikate: Mozilla über curl.se (MPL 2.0). Der Bau lädt alles von den Herstellern, im Repo liegt nur eigener Code.
+BouncyCastle (MIT), WebP-Decoder nach golang.org/x/image (BSD), core-js (MIT), Readability (Apache 2.0), custom-elements (BSD), intersection-observer (W3C), resize-observer-polyfill (MIT), tslib (0BSD). Filterlisten: [EasyList, EasyList Germany, EasyPrivacy](https://easylist.to/) und Fanboy's Cookiemonster (GPLv3 oder CC BY-SA 3.0). Zertifikate: Mozilla über curl.se (MPL 2.0). Der Bau lädt alles von den Herstellern, im Repo liegt nur eigener Code.

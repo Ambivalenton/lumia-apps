@@ -232,4 +232,63 @@
     });
     return parts.join(',') || 'lo-nothing';
   };
+
+  /* ---- helpers that translated scripts call, see Core/ScriptLowering.cs ---- */
+  var has = Object.prototype.hasOwnProperty, symbol = typeof Symbol === 'function' && Symbol.iterator;
+  function put(o, name, value) { Object.defineProperty(o, name, { value: value, writable: true, configurable: true, enumerable: false }); }
+  function ArrayIterator(list) { this.list = list; this.at = 0; this.done = false; this.value = undefined; }
+  ArrayIterator.prototype.next = function () { if (this.at < this.list.length) this.value = this.list[this.at++]; else { this.done = true; this.value = undefined; } return this; };
+  /* The iterator of a for-of loop */
+  lo.it = function (o) {
+    if (Array.isArray(o)) return new ArrayIterator(o);
+    var make = o !== null && o !== undefined && symbol && o[symbol];
+    if (make) return make.call(o);
+    if (o && typeof o.length === 'number') return new ArrayIterator(o);
+    throw new TypeError((o === null || typeof o !== 'object' ? String(o) : 'object') + ' is not iterable');
+  };
+  lo.ait = function (o) {
+    var make = o !== null && o !== undefined && typeof Symbol === 'function' && Symbol.asyncIterator && o[Symbol.asyncIterator];
+    if (make) return make.call(o);
+    var it = lo.it(o);
+    return { next: function () { var r = it.next(), done = r.done; return done ? Promise.resolve({ done: true, value: undefined }) : Promise.resolve(r.value).then(function (v) { return { done: false, value: v }; }); } };
+  };
+  /* Anything that can be spread as an array, at most "most" elements of it. Arrays come back as they are. */
+  lo.arr = function (o, most) {
+    if (Array.isArray(o)) return o;
+    var it = lo.it(o), list = [], r;
+    while ((most === undefined || list.length < most) && !(r = it.next()).done) list.push(r.value);
+    if (r && !r.done && typeof it['return'] === 'function') it['return']();
+    return list;
+  };
+  lo.rest = function (args, from) { var list = []; for (var i = from; i < args.length; i++) list.push(args[i]); return list; };
+  lo.make = function (C, args) { return new (Function.prototype.bind.apply(C, [null].concat(args)))(); };
+  /* Calls the parent constructor. Built-in ones ignore "self" and return an object of their own. */
+  lo.sup = function (Parent, self, args) {
+    if (Parent === null) return self;
+    var made;
+    try { made = Parent.apply(self, args); }
+    catch (e) {
+      if (!(e instanceof TypeError) || !/\bnew\b|class constructor|illegal constructor/i.test(e.message)) throw e;
+      made = Reflect.construct(Parent, lo.arr(args), self.constructor);
+    }
+    if (made === null || typeof made !== 'object' && typeof made !== 'function' || made === self) return self;
+    var wanted = Object.getPrototypeOf(self);
+    if (wanted !== Parent.prototype && Object.getPrototypeOf(made) === Parent.prototype) try { Object.setPrototypeOf(made, wanted); } catch (e) { }
+    return made;
+  };
+  lo.ret = function (value, self) { return value !== null && (typeof value === 'object' || typeof value === 'function') ? value : self; };
+  function descriptor(o, name) { for (; o; o = Object.getPrototypeOf(o)) { var d = Object.getOwnPropertyDescriptor(o, name); if (d) return d; } }
+  lo.sget = function (parent, name, self) { var d = parent && descriptor(parent, name); return d ? d.get ? d.get.call(self) : d.value : parent[name]; };
+  lo.def = put;
+  lo.acc = function (o, name, get, set, visible) {
+    var d = has.call(o, name) && Object.getOwnPropertyDescriptor(o, name) || {};
+    Object.defineProperty(o, name, { get: get || d.get, set: set || d.set, configurable: true, enumerable: !!visible });
+  };
+  lo.field = function (o, name, value) {
+    if (typeof o !== 'function' && !(name in o)) o[name] = value;
+    else Object.defineProperty(o, name, { value: value, writable: true, configurable: true, enumerable: true });
+  };
+  lo.all = function (from) { var o = {}; for (var k in from) if (k !== 'default' && has.call(from, k)) o[k] = from[k]; return o; };
+  /* x.location = address */
+  lo.go = function (x, address) { if (x === window || x === document || x && x === x.window) lo.location.href = address; else x.location = address; return address; };
 })();

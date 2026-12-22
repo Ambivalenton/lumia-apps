@@ -33,7 +33,6 @@ namespace Lotse
         public readonly Store Store;
         public ITransport Transport { get; private set; }
         public readonly Grid Views = new Grid();
-        public readonly PageCompiler Compiler;
         public readonly Downloads Downloads;
         readonly ChatView chat;
 
@@ -49,7 +48,6 @@ namespace Lotse
         readonly Grid home = new Grid { Background = Ui.Back };
         readonly List<Action> screens = new List<Action>(); // for the Back key: how to show the previous screen
         readonly HashSet<string> probed = new HashSet<string>();
-        int translating;
         bool typing;
 
         public string SearchPrefix
@@ -129,8 +127,6 @@ namespace Lotse
             var middle = new Grid();
             Grid.SetRow(middle, 1);
             Children.Add(middle);
-            var hidden = new WebView { Width = 1, Height = 1, Opacity = 0, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
-            middle.Children.Add(hidden);
             middle.Children.Add(Views);
             middle.Children.Add(home);
             statusBox = new Border { Background = Ui.Panel, Padding = new Thickness(10, 4, 10, 6), Child = status, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed };
@@ -139,9 +135,6 @@ namespace Lotse
             Grid.SetRowSpan(screen, 2);
             Children.Add(screen);
 
-            Compiler = new PageCompiler(hidden, Device);
-            Engine.Compiler = Compiler;
-            Compiler.Working += open => OnUi(() => { translating = open; Refresh(); });
             HardwareButtons.BackPressed += async (s, e) =>
             {
                 if (screens.Count > 0) { e.Handled = true; Pop(); return; }
@@ -234,11 +227,10 @@ namespace Lotse
         {
             foreach (var t in tabs) if (t.View != null) t.View.Visibility = t == active && home.Visibility == Visibility.Collapsed ? Visibility.Visible : Visibility.Collapsed;
             tabCount.Text = tabs.Count.ToString();
-            bool busy = active != null && (active.Loading || translating > 0) && home.Visibility == Visibility.Collapsed;
+            bool busy = active != null && active.Loading && home.Visibility == Visibility.Collapsed;
             progress.IsIndeterminate = busy;
             progress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
             if (!typing) address.Text = home.Visibility == Visibility.Visible || active == null || active.Current == null ? "" : active.Loading ? active.Url : active.Title;
-            if (busy && translating > 0) { status.Text = "Übersetze Skripte (" + translating + ") …"; statusBox.Visibility = Visibility.Visible; }
             else if (status.Text.StartsWith("Übersetze")) statusBox.Visibility = Visibility.Collapsed;
         }
 
@@ -470,7 +462,7 @@ namespace Lotse
             s.Children.Add(Ui.Heading("Sicherheit"));
             s.Children.Add(Ui.Text("Verbindungen nutzen TLS 1.2 und prüfen Zertifikate. Die Engine des Handys bekommt aber seit Jahren keine Sicherheitsupdates mehr. Bitte kein Online-Banking.", 15, Ui.Dim));
             s.Children.Add(Ui.Heading("Bestandteile"));
-            s.Children.Add(Ui.Text("BouncyCastle (MIT), TypeScript 4.9 (Apache 2.0), core-js (MIT), Readability (Apache 2.0), custom-elements (BSD), WebP-Decoder nach golang.org/x/image (BSD), IntersectionObserver-Polyfill (Apache 2.0/W3C), ResizeObserver-Polyfill (MIT), tslib (0BSD). Filterlisten: EasyList, EasyPrivacy, EasyList Germany, Fanboy (CC BY-SA 3.0 / GPLv3). Zertifikate: Mozilla (MPL 2.0).", 13, Ui.Dim));
+            s.Children.Add(Ui.Text("BouncyCastle (MIT), core-js (MIT), Readability (Apache 2.0), custom-elements (BSD), WebP-Decoder nach golang.org/x/image (BSD), IntersectionObserver-Polyfill (Apache 2.0/W3C), ResizeObserver-Polyfill (MIT), tslib (0BSD). Filterlisten: EasyList, EasyPrivacy, EasyList Germany, Fanboy (CC BY-SA 3.0 / GPLv3). Zertifikate: Mozilla (MPL 2.0).", 13, Ui.Dim));
         }
 
         string Version { get { var v = Package.Current.Id.Version; return v.Major + "." + v.Minor + "." + v.Build; } }
@@ -511,11 +503,10 @@ namespace Lotse
             Action<string> add = line => { report.Append(line).Append('\n'); text.Text = report.ToString(); };
             add("Verbindungsart: " + (Transport == null ? "keine" : Transport.Name));
             foreach (var way in new ITransport[] { stream, loopback }) add("  " + way.Name + ": " + (await Probe(way) ? "ok" : "keine Antwort"));
-            add("Übersetzer: " + Compiler.State);
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            string compiled = await Work.Run(() => Compiler.Compile("const f = async ({a, ...b}) => `${a?.c ?? b.d}`;", false));
-            add("  Probe: " + (compiled == null ? "fehlgeschlagen" : compiled.Contains("=>") ? "nicht übersetzt" : "ok") + " in " + watch.ElapsedMilliseconds + " ms");
-            add("  bisher " + Compiler.Count + " Skripte in " + Compiler.Milliseconds + " ms, " + Compiler.Failed + " Fehler");
+            string compiled = await Work.Run(() => Engine.Translate("const f = async ({a, ...b}) => `${a?.c ?? b.d}`;", false));
+            add("Übersetzer: " + (compiled.Contains("=>") ? "nicht übersetzt" : "ok") + " in " + watch.ElapsedMilliseconds + " ms");
+            add("  bisher " + Engine.Translated + " Skripte in " + Engine.TranslationTime + " ms, " + Engine.NotTranslated + " Fehler");
             foreach (var url in new[] { "https://api.github.com/", "https://de.m.wikipedia.org/", "https://claude.ai/", "https://letsencrypt.org/" })
             {
                 watch.Restart();

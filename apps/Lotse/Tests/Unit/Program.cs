@@ -305,7 +305,7 @@ static class Program
         Has("sandbox", page.Html, "allow-scripts allow-forms");
         Is("style variable across sheets", Body(engine, "/" + page.Id() + "/n/0/x.css").Trim(), "b{color:green;}");
         string js = Body(engine, page.Map("s", u + "/app.js"));
-        Is("location", js, "__lo.location.href;var x=__lo.of(window).search;__lo.of(a).b;");
+        Is("location", js.Replace("\n", ""), "__lo.location.href;var x=__lo.of(window).search;__lo.of(a).b;");
         string request = Urls.Encode("POST\n" + u + "/api\nb\nContent-Type: application/json\n\n" + Urls.Encode("{}"));
         string half = request.Substring(0, 10), rest = request.Substring(10);
         Is("bridge first", Body(engine, "/" + page.Id() + "/x/fetch/7/1/2/" + rest + "/x.txt"), "+");
@@ -355,16 +355,36 @@ static class Program
     static string Id(this Page p) { return p.LocalPath.Split('/')[1]; }
     static string Map(this Page p, string kind, string url) { return "/" + p.Id() + "/" + kind + "/" + Urls.Encode(url) + "/x.js"; }
 
-    /// <summary>Compiles samples with the shipped compiler in Node and runs the result there.</summary>
+    /// <summary>Translates samples and lets Node compare what they do with what the originals do.</summary>
     static void Scripts()
     {
-        foreach (var file in new[] { "compiler-test.js", "language-test.js" })
-        {
-            var p = Process.Start(new ProcessStartInfo("node", "\"" + Path.Combine(root, "Tests/Unit", file) + "\"") { RedirectStandardOutput = true });
-            Console.Write(p.StandardOutput.ReadToEnd());
-            p.WaitForExit();
-            if (p.ExitCode == 0) passed++; else failed++;
-        }
+        string folder = Path.Combine(Path.GetTempPath(), "lotse-scripts-" + Process.GetCurrentProcess().Id);
+        Directory.CreateDirectory(folder);
+        Node("script-test.js", "write", folder);
+        foreach (var file in Directory.GetFiles(folder))
+            try { File.WriteAllText(file, Engine.Translate(File.ReadAllText(file), file.EndsWith(".mjs"))); }
+            catch (Exception e) { Is("translate " + Path.GetFileName(file), e.Message, "no error"); }
+        if (Node("script-test.js", "check", folder)) passed++; else failed++;
+        if (Node("language-test.js")) passed++; else failed++;
+        Directory.Delete(folder, true);
+        Is("old scripts stay", Engine.Translate("var a = 1; // x", false), "var a = 1; // x");
+        Is("location", Engine.Translate("a.b=location.href+window.location.host;location='x';top.location=y", false).Replace("\n", ""), "a.b=__lo.location.href+__lo.of(window).host;__lo.location.href='x';__lo.go(top,y);");
+        Is("location of its own", Engine.Translate("function f(location){return location.x}", false).Replace("\n", ""), "function f(location){return location.x;}");
+        var deep = new string('(', 5000) + "1" + new string(')', 5000);
+        try { Engine.Translate(deep, false); Is("deep script", "read", "refused"); } catch (Exception) { passed++; }
+        string big = File.ReadAllText(Path.Combine(root, "Web/node_modules/terser/dist/bundle.min.js"));
+        var watch = Stopwatch.StartNew();
+        Engine.Translate(big, false);
+        Console.WriteLine("translated " + big.Length / 1024 + " KB in " + watch.ElapsedMilliseconds + " ms");
+    }
+
+    static bool Node(params string[] args)
+    {
+        args[0] = Path.Combine(root, "Tests/Unit", args[0]);
+        var p = Process.Start(new ProcessStartInfo("node", string.Join(" ", args.Select(a => "\"" + a + "\""))) { RedirectStandardOutput = true });
+        Console.Write(p.StandardOutput.ReadToEnd());
+        p.WaitForExit();
+        return p.ExitCode == 0;
     }
 
     static void Live()

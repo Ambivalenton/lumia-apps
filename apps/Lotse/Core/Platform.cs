@@ -31,11 +31,4 @@ namespace Lotse.Core
             return Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         }
     }
-
-    /// <summary>Turns modern JavaScript into the dialect Internet Explorer 11 understands.</summary>
-    public interface IScriptCompiler
-    {
-        /// <summary>Returns the compiled script, or null when it could not be translated.</summary>
-        string Compile(string source, bool module);
-    }
 }

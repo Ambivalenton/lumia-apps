@@ -94,7 +94,7 @@ namespace Lotse.Core
         // ---- the document ----
 
         static readonly Regex NeedsCss = new Regex("var\\(|url\\(|gap|grid|clamp|min\\(|max\\(|inset|inline|block-|#[0-9a-f]{8}\\b|#[0-9a-f]{4}\\b|okl|color-mix|rgb\\([^,]*\\)|[dsl]v[hw]", RegexOptions.IgnoreCase);
-        static readonly Regex Modern = new Regex("=>|`|\\b(let|const|class|async|await|yield|import|export)\\b|\\.\\.\\.|\\?\\.|\\?\\?|\\*\\*|\\)\\s*\\{|\\{\\s*[\\w$]+\\s*[,}]");
+
         static readonly Regex Refresh = new Regex("^\\s*(\\d+)[^=]*url\\s*=\\s*['\"]?([^'\"]+)", RegexOptions.IgnoreCase);
 
         internal void Build(string source)
@@ -384,10 +384,10 @@ namespace Lotse.Core
                 return;
             }
             tag["async"] = tag["defer"] = null;
-            if (content.Length < 3000 && !Modern.IsMatch(content))
+            if (content.Length < 3000)
             {
                 tag.Write(html);
-                html.Append(ScriptFix.Globals(content)).Append("</script>");
+                html.Append(engine.Compile(content, Url, false)).Append("</script>");
                 return;
             }
             int number;
@@ -535,31 +535,6 @@ namespace Lotse.Core
 
         internal string InlineScript(int number) { lock (inlineScripts) return inlineScripts[number]; }
         internal string InlineModule(string url) { int n; lock (inlineScripts) return int.TryParse(url.Substring(url.LastIndexOf("#inline", StringComparison.Ordinal) + 7), out n) && n < inlineScripts.Count ? inlineScripts[n] : ""; }
-    }
-
-    static class ScriptFix
-    {
-        // Scripts look at window.location to find out where they are. They must see the real site, not our local address.
-        static readonly Regex Qualified = new Regex(@"(?<![\w$.\])])((?:[\w$]+\.)*?(?:window|document|self|top|parent|globalThis|[\w$]))\.location\b(?!\s*(?:=[^=]|\())", RegexOptions.CultureInvariant);
-        static readonly Regex Assigned = new Regex(@"(?<![\w$.])((?:window|document|self|top|parent|globalThis)\.)?location\s*=(?!=)", RegexOptions.CultureInvariant);
-        static readonly Regex Bare = new Regex(@"(?<![\w$.'""\-/])location(?=\s*\.\s*(?:href|hostname|host|pathname|search|hash|origin|protocol|port|replace|assign|reload|toString)\b)", RegexOptions.CultureInvariant);
-
-        public static string Globals(string code)
-        {
-            if (code.IndexOf("location", StringComparison.Ordinal) < 0) return code;
-            code = Assigned.Replace(code, m => m.Groups[1].Success || LooksGlobal(code, m.Index) ? "__lo.location.href=" : m.Value);
-            code = Qualified.Replace(code, "__lo.of($1)");
-            return Bare.Replace(code, "__lo.location");
-        }
-
-        // "var location =" and "{location = 1}" declare something else.
-        static bool LooksGlobal(string code, int at)
-        {
-            int i = at - 1;
-            while (i >= 0 && (code[i] == ' ' || code[i] == '\n' || code[i] == '\r' || code[i] == '\t')) i--;
-            if (i < 0) return true;
-            return code[i] == ';' || code[i] == '}' || code[i] == ')' || (code[i] == '{' && code.IndexOf("location", StringComparison.Ordinal) >= 0) || code[i] == ':' || code[i] == '&' || code[i] == '?';
-        }
     }
 
     static class Json

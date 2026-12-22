@@ -30,13 +30,15 @@ namespace Lotse.Core
     {
         public const string EmptyImage = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
         // Increase when compiled scripts must not be taken from the cache any more.
-        const string CompilerVersion = "1";
+        const string CompilerVersion = "2";
 
         public readonly IPlatform Platform;
         public readonly HttpClient Http;
         public readonly AdBlock Ads = new AdBlock();
         public readonly DiskStore Scripts;
-        public IScriptCompiler Compiler;
+        /// <summary>What translating scripts has cost so far.</summary>
+        public int Translated, NotTranslated;
+        public long TranslationTime;
         public LiteSites Lite;
         public bool BlockAds = true, UseLite = true;
         public double ViewportWidth = 384, ViewportHeight = 640;
@@ -245,17 +247,30 @@ namespace Lotse.Core
             return LocalResponse.Text(module ? "__lo.define(" + Json.Text(url) + ",function(System){" + code + "\n});" : code, "application/javascript");
         }
 
+        /// <summary>Turns modern JavaScript into the dialect that Internet Explorer 11 understands.</summary>
+        public static string Translate(string source, bool module)
+        {
+            return Lotse.Core.Script.Lowering.Compile(source, module);
+        }
+
         internal string Compile(string source, string url, bool module)
         {
             string key = DiskStore.Hash(CompilerVersion + (module ? "m" : "s") + source);
             var stored = Scripts.Get(key);
             if (stored != null) return Encoding.UTF8.GetString(stored, 0, stored.Length);
-            string fixedSource = ScriptFix.Globals(source), result = null;
-            var compiler = Compiler;
-            if (compiler != null)
-                try { result = compiler.Compile(fixedSource, module); }
-                catch (Exception e) { Platform.Log("Übersetzen von " + url + ": " + e.Message); }
-            if (result == null) return fixedSource;
+            string result;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            try { result = Translate(source, module); }
+            catch (Exception e)
+            {
+                System.Threading.Interlocked.Increment(ref NotTranslated);
+                Platform.Log("Übersetzen von " + url + ": " + e.Message);
+                return source;
+            }
+            System.Threading.Interlocked.Increment(ref Translated);
+            System.Threading.Interlocked.Add(ref TranslationTime, watch.ElapsedMilliseconds);
+            // The old engine is slow enough without looking for tiny scripts on the disk.
+            if (source.Length < 2000) return result;
             Scripts.Put(key, Encoding.UTF8.GetBytes(result));
             return result;
         }
