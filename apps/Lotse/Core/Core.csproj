@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Only used on the PC to test the shared code. The phone build compiles the
+       same files with the compiler of the Windows Phone SDK (ci/Build-Lotse.ps1).
+       netstandard1.2 and C# 6 match what Windows Phone 8.1 offers. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard1.2</TargetFramework>
+    <LangVersion>6</LangVersion>
+    <AssemblyName>Lotse.Core</AssemblyName>
+    <RootNamespace>Lotse.Core</RootNamespace>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <NoWarn>$(NoWarn);NU1701;NU1902;NU1903;NETSDK1215</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Portable.BouncyCastle" Version="1.8.2" />
+  </ItemGroup>
+</Project>

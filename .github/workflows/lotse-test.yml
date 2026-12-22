@@ -1,0 +1,50 @@
+name: Lotse tests
+on:
+  push:
+    paths: ['apps/Lotse/**', 'ci/Get-LotseData.ps1', '.github/workflows/lotse-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lotse-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: ./ci/Get-LotseData.ps1 -Destination apps/Lotse/out
+      - name: Build
+        shell: pwsh
+        run: |
+          Push-Location apps/Lotse/Web
+          npm install --no-audit --no-fund --silent
+          node build.js out
+          Pop-Location
+          dotnet build apps/Lotse/Tests/Trident -c Release -v q --nologo
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          dotnet build apps/Lotse/Tests/Unit -c Release -v q --nologo
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Unit tests
+        shell: pwsh
+        run: dotnet apps/Lotse/Tests/Unit/bin/Release/net8.0/Unit.dll "$pwd/apps/Lotse"
+      - name: Features in the Internet Explorer engine
+        shell: pwsh
+        run: |
+          & apps/Lotse/Tests/Trident/bin/Release/net48/Trident.exe apps/Lotse results features
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Real sites (information only)
+        if: always()
+        shell: pwsh
+        run: |
+          $sites = Get-Content apps/Lotse/Tests/Trident/sites.txt | Where-Object { $_ -and $_[0] -ne '#' }
+          # One process after the other, because only the window on top can be photographed.
+          & apps/Lotse/Tests/Trident/bin/Release/net48/Trident.exe apps/Lotse results @sites
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results
+          path: results

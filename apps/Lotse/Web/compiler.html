@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><title>Lotse</title></head><body><script>
+/* The app calls start(), then take() after it was told that a script is ready. */
+var results = {}, worker;
+function tell(text) { window.external.notify(text); }
+function start(id, source, module) { worker.postMessage({ id: id, source: source, module: module === '1' }); return ''; }
+function take(id) { var r = results[id]; delete results[id]; return r === null || r === undefined ? '' : r; }
+try {
+  worker = new Worker('compiler.js');
+  worker.onmessage = function (e) {
+    var d = e.data;
+    if (d.id === 'ready') { tell('ready'); return; }
+    results[d.id] = d.code;
+    tell(d.code === null ? 'error ' + d.id + ' ' + d.error : 'done ' + d.id + ' ' + d.ms);
+  };
+  worker.onerror = function (e) { tell('broken ' + e.message); };
+} catch (e) { tell('broken ' + e.message); }
+</script></body></html>

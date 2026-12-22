@@ -1,0 +1,7 @@
+:root { --accent: oklch(62.8% .2577 29.23); --gap: 10px }
+@media (prefers-color-scheme: dark) { :root { --accent: blue } }
+@layer components {
+  .btn { color: var(--btn, black); padding-inline: 4px }
+  .btn-red { --btn: #ff0000ff }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--gap) }
+}

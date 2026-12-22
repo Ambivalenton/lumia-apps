@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Prüfseite</title>
+<script type="importmap">{"imports":{"pkg":"./pkg.js","dir/":"./sub/"}}</script>
+<link rel="stylesheet" href="main.css">
+<style>.card{color:var(--accent)} #nestBox{ & .inner{color:rgb(0 128 0 / 100%)} }</style>
+<script src="blocked-ad.js"></script>
+<script>const early = () => `${document.title}`; window.earlyTitle = early();</script>
+<script type="module" src="main.js"></script>
+<script type="module">import { add } from './sub/add.js'; window.inlineModule = add(2, 3);</script>
+</head><body>
+<h1>Prüfseite</h1>
+<p class="card" id="varColor">Farbe aus Variable</p>
+<p class="btn btn-red" id="variant">Farbe aus Variante</p>
+<div id="nestBox"><span class="inner" id="nested">Verschachtelt</span></div>
+<div class="grid" id="grid"><i>eins</i><i id="gridTwo">zwei</i><i>drei</i></div>
+<details id="d"><summary>Mehr</summary><p id="dp">Inhalt</p></details>
+<template id="t"><b class="fromTemplate">Vorlage</b></template>
+<img id="pic" src="dot.png" srcset="dot.png?w=100 100w, dot.png?w=700 700w"><img id="lazy" src="dot.png" loading="lazy">
+<a id="link" href="next.html" target="_blank">weiter</a>
+<form id="get" action="search"><input name="q" value="a bä"><button name="go" value="1">Los</button></form>
+<form id="post" action="echo" method="post"><input name="user" value="x&amp;y"><button>Senden</button></form>
+<my-element id="me"></my-element>
+<svg width="10" height="10"><g id="sg" class="a"></g></svg>
+</body></html>

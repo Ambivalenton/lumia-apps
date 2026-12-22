@@ -1,0 +1,327 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Lotse.Core;
+
+static class Program
+{
+    static int failed, passed;
+    static string root;
+
+    static void Is(string name, object actual, object expected)
+    {
+        if (Equals(actual, expected)) { passed++; return; }
+        failed++;
+        Console.WriteLine("FAIL " + name + "\n  expected: " + expected + "\n  actual:   " + actual);
+    }
+
+    static void Has(string name, string actual, string part) { if (actual != null && actual.Contains(part)) { passed++; return; } failed++; Console.WriteLine("FAIL " + name + "\n  missing: " + part + "\n  in:      " + actual); }
+    static void HasNot(string name, string actual, string part) { if (!actual.Contains(part)) { passed++; return; } failed++; Console.WriteLine("FAIL " + name + "\n  must not contain: " + part + "\n  in:      " + actual); }
+
+    static int Main(string[] args)
+    {
+        root = args[0]; // apps/Lotse
+        Addresses(); Css(); HtmlParts(); Cookies(); Ads(); Lite(); Http(); Pages(); Scripts();
+        if (args.Contains("live")) Live();
+        Console.WriteLine(passed + " passed, " + failed + " failed");
+        return failed == 0 ? 0 : 1;
+    }
+
+    static TestPlatform Platform() { return new TestPlatform(Path.Combine(Path.GetTempPath(), "lotse-" + Guid.NewGuid().ToString("N")), Path.Combine(root, "Web/out")); }
+
+    static void Addresses()
+    {
+        const string page = "https://example.org/a/b.html?x=1#top";
+        Is("relative", Urls.Resolve(page, "c.html"), "https://example.org/a/c.html");
+        Is("parent", Urls.Resolve(page, "../c"), "https://example.org/c");
+        Is("root", Urls.Resolve(page, "/c"), "https://example.org/c");
+        Is("protocol", Urls.Resolve(page, "//cdn.net/x"), "https://cdn.net/x");
+        Is("query", Urls.Resolve(page, "?y=2"), "https://example.org/a/b.html?y=2");
+        Is("site", Urls.Site("a.b.example.co.uk"), "example.co.uk");
+        Is("typed host", Urls.FromInput("heise.de", "s?"), "https://heise.de/");
+        Is("typed local", Urls.FromInput("192.168.1.5:2283", "s?"), "http://192.168.1.5:2283/");
+        Is("typed search", Urls.FromInput("wetter morgen", "s?"), "s?wetter%20morgen");
+        Is("typed word", Urls.FromInput("wetter", "s?"), "s?wetter");
+        Is("base64", Urls.Decode(Urls.Encode("https://ä.de/?a=1&b")), "https://ä.de/?a=1&b");
+    }
+
+    static string Convert(string css, string prop = null)
+    {
+        var w = new CssRewriter(384, 640);
+        return w.Write(w.Read(css, "https://e.org/s/a.css"), (u, p) => "M:" + u).Replace("\n", "");
+    }
+
+    static void Css()
+    {
+        Is("plain", Convert("a{color:red}"), "a{color:red;}");
+        Is("var", Convert(":root{--c:red}a{color:var(--c)}"), "a{color:red;}");
+        Is("var fallback", Convert("a{color:var(--c, blue)}"), "a{color:blue;}");
+        Is("var nested", Convert(":root{--a:var(--b);--b:1px}a{margin:var(--a)}"), "a{margin:1px;}");
+        Is("var missing", Convert("a{color:var(--c)}"), "");
+        Is("var loop", Convert(":root{--a:var(--b);--b:var(--a)}a{margin:var(--a)}"), "");
+        Has("var variant", Convert(".btn{color:var(--c)}.btn-red{--c:red}"), ".btn-red.btn{color:red;}");
+        Is("dark ignored", Convert(":root{--c:white}@media (prefers-color-scheme:dark){:root{--c:black}}a{color:var(--c)}"), "a{color:white;}");
+        Is("nesting", Convert(".a{color:red;&:hover{color:blue}.b{margin:0}}"), ".a{color:red;}.a:hover{color:blue;}.a .b{margin:0;}");
+        Is("layer", Convert("@layer base{a{color:red}}"), "a{color:red;}");
+        Is("layer statement", Convert("@layer a,b;a{color:red}"), "a{color:red;}");
+        Is("is", Convert(":is(h1,h2) b{margin:0}"), "h1 b,h2 b{margin:0;}");
+        Is("where", Convert(".x:where(.y,.z){margin:0}"), ".x.y,.x.z{margin:0;}");
+        Is("not list", Convert("a:not(.b,.c){margin:0}"), "a:not(.b):not(.c){margin:0;}");
+        Is("unknown pseudo keeps rest", Convert("a:hover,a:focus-visible{margin:0}"), "a:hover{margin:0;}");
+        Is("range", Convert("@media (width>=600px){a{margin:0}}"), "@media (min-width:600px){a{margin:0;}}");
+        Is("range both", Convert("@media (400px<=width<=700px){a{margin:0}}"), "@media (min-width:400px) and (max-width:700px){a{margin:0;}}");
+        Is("nested media", Convert(".a{@media (min-width:10px){margin:0}}"), "@media (min-width:10px){.a{margin:0;}}");
+        Is("hex alpha", Convert("a{color:#ff000080}"), "a{color:rgba(255,0,0,0.502);}");
+        Is("rgb spaces", Convert("a{color:rgb(1 2 3 / 50%)}"), "a{color:rgba(1,2,3,0.5);}");
+        Is("oklch", Convert("a{color:oklch(1 0 0)}"), "a{color:rgb(255,255,255);}");
+        Is("oklch red", Convert("a{color:oklch(62.8% .2577 29.23)}"), "a{color:rgb(255,0,0);}");
+        Is("hsl", Convert("a{color:hsl(120deg 100% 25%)}"), "a{color:rgb(0,128,0);}");
+        Is("mix", Convert("a{color:color-mix(in srgb,#fff 50%,transparent)}"), "a{color:rgba(255,255,255,0.5);}");
+        Is("clamp", Convert("a{font-size:clamp(1rem,2vw,3rem)}"), "a{font-size:16px;}");
+        Is("min percent", Convert("a{width:min(100%,600px)}"), "a{width:100%;}");
+        Is("calc kept", Convert("a{width:calc(100% - 10px)}"), "a{width:calc(100% - 10px);}");
+        Is("inset", Convert("a{inset:0 1px}"), "a{top:0;right:1px;bottom:0;left:1px;}");
+        Is("logical", Convert("a{margin-inline:1px 2px}"), "a{margin-left:1px;margin-right:2px;}");
+        Is("dvh", Convert("a{height:100dvh}"), "a{height:100vh;}");
+        Is("flex gap", Convert("a{display:flex;gap:8px}"), "a{display:flex;}a>*+*{margin-left:8px}");
+        Has("grid columns", Convert("a{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}"), "a{display:flex;flex-wrap:wrap}a>*:nth-child(2n+1){flex:0 0 calc(50% - 5.5px)");
+        Is("urls", Convert("a{background:url(../i/x.png)}"), "a{background:url(\"M:https://e.org/i/x.png\");}");
+        Is("data url", Convert("a{background:url(data:image/png;base64,AA==)}"), "a{background:url(\"data:image/png;base64,AA==\");}");
+        Is("comment with brace", Convert("/* } */a{color:red}/* x"), "a{color:red;}");
+        Is("string with brace", Convert("a:before{content:\"}\"}b{margin:0}"), "a:before{content:\"}\";}b{margin:0;}");
+        Is("important", Convert(":root{--c:red}a{color:var(--c)!important}"), "a{color:red!important;}");
+        Is("supports", Convert("@supports (display:grid){a{margin:0}}@supports not (display:grid){b{margin:0}}"), "a{margin:0;}");
+        Is("tailwind escape", Convert(".md\\:flex{display:flex}"), ".md\\:flex{display:flex;}");
+        Has("keyframes", Convert("@keyframes x{0%{opacity:0}to{opacity:1}}"), "@keyframes x{0%{opacity:0;}to{opacity:1;}}");
+        Is("broken end", Convert("a{color:red"), "a{color:red;}");
+        Is("placeholder", Convert("input::placeholder{color:red}"), "input:-ms-input-placeholder{color:red;}");
+        Is("host hover unaffected", Convert("a:nth-child(2n+1)>b{margin:0}"), "a:nth-child(2n+1)>b{margin:0;}");
+    }
+
+    static void HtmlParts()
+    {
+        Is("unescape", Html.Unescape("a&amp;b&#228;&copy=1&auml;"), "a&bä&copy=1ä");
+        var h = new Html("<a href=x>1</a><!-- <b> --><script>if(a<b)'</scr'</script><p class='q' hidden>");
+        h.Next(); Is("attr", h.Tag["href"], "x");
+        h.Next(); Is("closing", h.Tag.Closing, true);
+        h.Next(); Is("comment skipped", h.Tag.Name, "script");
+        Is("raw", h.RawContent(), "if(a<b)'</scr'");
+        h.Next(); Is("after raw", h.Tag["class"], "q"); Is("empty attr", h.Tag["hidden"], "");
+    }
+
+    static void Cookies()
+    {
+        var jar = new CookieJar(Platform());
+        jar.Set("https://www.a.de/x/y", "s=1; Path=/; HttpOnly", true);
+        jar.Set("https://www.a.de/x/y", "d=2; Domain=a.de; Path=/", true);
+        jar.Set("https://www.a.de/x/y", "p=3", true);
+        jar.Set("https://www.a.de/", "bad=1; Domain=other.de", true);
+        jar.Set("https://www.a.de/", "sec=1; Secure; Path=/", true);
+        Is("cookies", jar.For("https://www.a.de/x/z"), "p=3; s=1; d=2; sec=1");
+        Is("other host", jar.For("https://b.a.de/"), "d=2");
+        Is("no secure on http", jar.For("http://www.a.de/"), "s=1; d=2");
+        Is("script", jar.ForScript("https://www.a.de/"), "d=2; sec=1");
+        jar.Set("https://www.a.de/", "s=x", false);
+        Is("script cannot replace httponly", jar.For("https://www.a.de/"), "s=1; d=2; sec=1");
+        jar.Set("https://www.a.de/", "d=; Domain=a.de; Path=/; Max-Age=0", true);
+        Is("deleted", jar.For("https://b.a.de/"), "");
+        jar.Set("https://www.a.de/", "e=1; Path=/; Expires=Wed, 21 Oct 2099 07:28:00 GMT", true);
+        Has("expires", jar.For("https://www.a.de/"), "e=1");
+    }
+
+    static void Ads()
+    {
+        var a = new AdBlock();
+        a.Add("! comment\n||ads.net^\n||track.com^$third-party\n/banner/*/ad.\n||cdn.org/lib$script,domain=news.de|~sport.news.de\n@@||ads.net/ok.js$script\n-advert-$image\n|https://start.\n##.ad-box\n##.x:has(.y)\nnews.de###promo\nnews.de#@#.ad-box\n");
+        Func<string, ResourceKind, bool> b = (u, k) => a.Blocks(u, "https://www.news.de/page", k);
+        Is("host", b("https://x.ads.net/a.js", ResourceKind.Script), true);
+        Is("host in path", b("https://good.de/?u=ads.net/", ResourceKind.Script), false);
+        Is("similar host", b("https://badads.net/a", ResourceKind.Script), false);
+        Is("exception", b("https://ads.net/ok.js", ResourceKind.Script), false);
+        Is("third", b("https://track.com/a", ResourceKind.Image), true);
+        Is("not third", a.Blocks("https://track.com/a", "https://www.track.com/", ResourceKind.Image), false);
+        Is("wildcard", b("https://g.de/banner/12/ad.png", ResourceKind.Image), true);
+        Is("domain option", b("https://cdn.org/lib.js", ResourceKind.Script), true);
+        Is("domain excluded", a.Blocks("https://cdn.org/lib.js", "https://sport.news.de/", ResourceKind.Script), false);
+        Is("type option", b("https://g.de/x-advert-y.js", ResourceKind.Script), false);
+        Is("type match", b("https://g.de/x-advert-y.png", ResourceKind.Image), true);
+        Is("start", b("https://start.de/", ResourceKind.Image), true);
+        Is("page itself", a.Blocks("https://ads.net/", "https://ads.net/", ResourceKind.Document), false);
+        Is("hide", a.HidingCss("https://www.news.de/", new[] { ".ad-box" }), "#promo{display:none!important}\n");
+        Is("hide generic", a.HidingCss("https://b.de/", new[] { ".ad-box" }), ".ad-box{display:none!important}\n");
+    }
+
+    static void Lite()
+    {
+        var l = new LiteSites(File.ReadAllText(Path.Combine(root, "Assets/lite.txt")));
+        Is("ddg", l.For("https://duckduckgo.com/?t=h&q=a+b&ia=web"), "https://html.duckduckgo.com/html/?q=a+b");
+        Is("wiki", l.For("https://de.wikipedia.org/wiki/Nokia"), "https://de.m.wikipedia.org/wiki/Nokia");
+        Is("wiki done", l.For("https://de.m.wikipedia.org/wiki/Nokia"), null);
+        Is("reddit", l.For("https://www.reddit.com/r/windowsphone/"), "https://old.reddit.com/r/windowsphone/");
+        Is("none", l.For("https://heise.de/"), null);
+    }
+
+    static byte[] Zip(string text) { var m = new MemoryStream(); using (var g = new GZipStream(m, CompressionMode.Compress)) g.Write(Encoding.UTF8.GetBytes(text)); return m.ToArray(); }
+
+    /// <summary>A tiny server that answers with exact bytes, so that framing can be tested.</summary>
+    static int Serve(Func<string, byte[]> answer)
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        new Thread(() =>
+        {
+            while (true)
+            {
+                var client = listener.AcceptTcpClient();
+                Task.Run(() =>
+                {
+                    using (client)
+                    {
+                        var s = client.GetStream();
+                        while (true)
+                        {
+                            string head = "";
+                            while (!head.EndsWith("\r\n\r\n")) { int b; try { b = s.ReadByte(); } catch (IOException) { return; } if (b < 0) return; head += (char)b; }
+                            var m = System.Text.RegularExpressions.Regex.Match(head, "Content-Length: (\\d+)");
+                            if (m.Success) { var body = new byte[int.Parse(m.Groups[1].Value)]; int n = 0; while (n < body.Length) n += s.Read(body, n, body.Length - n); head += Encoding.Latin1.GetString(body); }
+                            var data = answer(head);
+                            if (data == null) return;
+                            s.Write(data, 0, data.Length);
+                            if (Encoding.Latin1.GetString(data).Contains("Connection: close")) return;
+                        }
+                    }
+                });
+            }
+        }) { IsBackground = true }.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    static byte[] Reply(string head, byte[] body) { return Encoding.Latin1.GetBytes(head).Concat(body).ToArray(); }
+    static byte[] Page(string body, string extra = "") { var b = Encoding.UTF8.GetBytes(body); return Reply("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n" + extra + "Content-Length: " + b.Length + "\r\n\r\n", b); }
+
+    static void Http()
+    {
+        int hits = 0;
+        string seen = "";
+        int port = Serve(head =>
+        {
+            seen = head;
+            string path = head.Split(' ')[1];
+            if (path == "/chunked") return Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4;x=y\r\nabcd\r\n3\r\nefg\r\n0\r\nT: 1\r\n\r\n");
+            if (path == "/gzip") { var z = Zip("hällo"); return Reply("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: " + z.Length + "\r\n\r\n", z); }
+            if (path == "/close") return Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nuntil the end");
+            if (path == "/go") return Encoding.ASCII.GetBytes("HTTP/1.1 302 Found\r\nLocation: /chunked\r\nSet-Cookie: r=1; Path=/\r\nContent-Length: 0\r\n\r\n");
+            if (path == "/loop") return Encoding.ASCII.GetBytes("HTTP/1.1 302 Found\r\nLocation: /loop\r\nContent-Length: 0\r\n\r\n");
+            if (path == "/cached") { hits++; return head.Contains("If-None-Match: \"v\"") ? Encoding.ASCII.GetBytes("HTTP/1.1 304 Not Modified\r\nETag: \"v\"\r\n\r\n") : Page("body", "ETag: \"v\"\r\nCache-Control: no-cache\r\n"); }
+            if (path == "/fresh") { hits++; return Page("fresh", "Cache-Control: max-age=60\r\n"); }
+            if (path == "/short") return Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 50\r\nConnection: close\r\n\r\nabc");
+            if (path == "/file") return Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: application/x-silverlight-app\r\nContent-Disposition: attachment; filename=\"a/b.xap\"\r\nContent-Length: 3\r\n\r\nPK!");
+            return Page("ok " + path);
+        });
+        string u = "http://127.0.0.1:" + port;
+        var engine = new Engine(Platform(), new RootStore());
+        var http = engine.Http;
+        Func<string, HttpResponse> get = p => http.Send(new HttpRequest { Url = u + p });
+        Is("chunked", get("/chunked").Text(), "abcdefg");
+        Is("keep alive after chunked", get("/x").Text(), "ok /x");
+        Is("gzip", get("/gzip").Text(), "hällo");
+        Is("until close", get("/close").Text(), "until the end");
+        var redirected = get("/go");
+        Is("redirect", redirected.Text() + redirected.Url, "abcdefg" + u + "/chunked");
+        Has("cookie after redirect", seen, "Cookie: r=1");
+        try { get("/loop"); Is("loop", "no error", "error"); } catch (IOException) { passed++; }
+        try { get("/short"); Is("short", "no error", "error"); } catch (IOException) { passed++; }
+        Is("etag", get("/cached").Text() + get("/cached").Text() + hits, "bodybody2");
+        hits = 0;
+        Is("fresh", get("/fresh").Text() + get("/fresh").FromCache + hits, "freshTrue1");
+        http.Send(new HttpRequest { Url = u + "/post", Method = "POST", Body = Encoding.UTF8.GetBytes("a=1") });
+        Has("post", seen, "Content-Length: 3\r\n\r\na=1");
+        var parallel = Enumerable.Range(0, 40).Select(i => Task.Run(() => get("/n" + i).Text() == "ok /n" + i)).ToArray();
+        Is("parallel", parallel.All(t => t.Result), true);
+        var file = engine.Load(u + "/file", PageMode.Modern, null, null, null, false);
+        Is("download", file.DownloadName, "a_b.xap");
+        var sink = new MemoryStream();
+        http.Send(new HttpRequest { Url = u + "/file", Sink = sink });
+        Is("sink", Encoding.ASCII.GetString(sink.ToArray()), "PK!");
+    }
+
+    static string Body(Engine e, string path) { var r = e.Handle(path); return r.Status == 200 ? Encoding.UTF8.GetString(r.Body) : "status " + r.Status; }
+
+    static void Pages()
+    {
+        string posted = null;
+        int port = Serve(head =>
+        {
+            string path = head.Split(' ')[1];
+            if (path == "/style.css") return Page(":root{--c:green}@import url(more.css);");
+            if (path == "/app.js") return Page("location.href;var x=window.location.search;a.location.b;");
+            if (path == "/api") { posted = head; return Page("{\"a\":1}"); }
+            return Page("<!DOCTYPE html><html><head><title>T &amp; U</title><base href='/sub/'><meta http-equiv=Content-Security-Policy content=\"default-src 'none'\">" +
+                "<link rel=stylesheet href=/style.css><style>b{color:var(--c)}</style><script src=/app.js></script><script type=module src=/m.js></script></head>" +
+                "<body class='ad x'><a href=p.html target=_blank>l</a><img src=a.png srcset='s.png 300w, m.png 700w, l.png 2000w' loading=lazy><form method=post><input name=q></form>" +
+                "<noscript><p>ohne</p></noscript><iframe src=https://other.org/f></iframe><script>var y = 1;</script></body></html>");
+        });
+        string u = "http://127.0.0.1:" + port;
+        var engine = new Engine(Platform(), new RootStore());
+        engine.Ads.Add("##.ad\n");
+        var page = engine.Load(u + "/dir/page?x=1", PageMode.Modern, null, null, null, false).Page;
+        Is("title", page.Title, "T & U");
+        Has("link absolute", page.Html, "<a href=\"" + u + "/sub/p.html\">");
+        HasNot("csp gone", page.Html, "Security-Policy");
+        Has("srcset choice", page.Html, Urls.Encode(u + "/sub/m.png"));
+        Has("hide", page.Html, ".ad{display:none!important}");
+        Has("sandbox", page.Html, "allow-scripts allow-forms");
+        Is("style variable across sheets", Body(engine, "/" + page.Id() + "/n/0/x.css").Trim(), "b{color:green;}");
+        string js = Body(engine, page.Map("s", u + "/app.js"));
+        Is("location", js, "__lo.location.href;var x=__lo.of(window).search;__lo.of(a).b;");
+        string request = Urls.Encode("POST\n" + u + "/api\nb\nContent-Type: application/json\n\n" + Urls.Encode("{}"));
+        string half = request.Substring(0, 10), rest = request.Substring(10);
+        Is("bridge first", Body(engine, "/" + page.Id() + "/x/fetch/7/1/2/" + rest + "/x.txt"), "+");
+        Has("bridge second", Body(engine, "/" + page.Id() + "/x/fetch/7/0/2/" + half + "/x.txt"), "\n\n{\"a\":1}");
+        Has("bridge body", posted, "\r\n\r\n{}");
+        Is("wrong page", Body(engine, "/pX/d/index.html"), "status 404");
+        var fast = engine.Load(u + "/dir/page", PageMode.Fast, null, null, null, false).Page;
+        Has("noscript shown", fast.Html, "<p>ohne</p>");
+        HasNot("no scripts", fast.Html, "app.js");
+    }
+
+    static string Id(this Page p) { return p.LocalPath.Split('/')[1]; }
+    static string Map(this Page p, string kind, string url) { return "/" + p.Id() + "/" + kind + "/" + Urls.Encode(url) + "/x.js"; }
+
+    /// <summary>Compiles samples with the shipped compiler in Node and runs the result there.</summary>
+    static void Scripts()
+    {
+        var p = Process.Start(new ProcessStartInfo("node", "\"" + Path.Combine(root, "Tests/Unit/compiler-test.js") + "\"") { RedirectStandardOutput = true });
+        string text = p.StandardOutput.ReadToEnd();
+        p.WaitForExit();
+        Console.Write(text);
+        if (p.ExitCode == 0) passed++; else failed++;
+    }
+
+    static void Live()
+    {
+        var platform = Platform();
+        string proxy = Environment.GetEnvironmentVariable("HTTPS_PROXY");
+        if (!string.IsNullOrEmpty(proxy)) platform.Proxy = proxy.Replace("http://", "").TrimEnd('/');
+        var roots = new RootStore();
+        roots.AddPem(File.ReadAllText(Environment.GetEnvironmentVariable("SSL_CERT_FILE") ?? "/etc/ssl/certs/ca-certificates.crt"));
+        var http = new Engine(platform, roots).Http;
+        foreach (var url in new[] { "https://raw.githubusercontent.com/github/gitignore/main/README.md", "https://pypi.org/simple/six/", "https://registry.npmjs.org/tslib" })
+        {
+            var t = Stopwatch.StartNew();
+            var r = http.Send(new HttpRequest { Url = url });
+            Is("live " + url, r.Status, 200);
+            Console.WriteLine(url + " " + r.Body.Length + " bytes " + t.ElapsedMilliseconds + " ms");
+        }
+        try { new Engine(platform, new RootStore()).Http.Send(new HttpRequest { Url = "https://pypi.org/" }); Is("untrusted", "accepted", "refused"); }
+        catch (IOException) { passed++; }
+    }
+}

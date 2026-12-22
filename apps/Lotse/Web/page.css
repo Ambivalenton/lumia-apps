@@ -1,0 +1,10 @@
+[hidden],template,dialog:not([open]){display:none!important}
+article,aside,details,figcaption,figure,footer,header,main,menu,nav,section,summary{display:block}
+.lo-closed>*{display:none}
+.lo-closed>summary{display:block}
+summary{cursor:pointer}
+summary:before{content:"\25B8  "}
+.lo-open>summary:before{content:"\25BE  "}
+.lo-video{display:block;position:relative;background:#000;color:#fff!important;text-align:center;text-decoration:none!important}
+.lo-video img{width:100%;height:auto;opacity:.75}
+.lo-video b{position:absolute;left:0;right:0;top:45%;font:20px "Segoe UI",sans-serif}

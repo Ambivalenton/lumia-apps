@@ -1,0 +1,61 @@
+import Greeter, { name } from 'pkg';
+import { add, count } from 'dir/add.js';
+
+const results = window.results = [];
+const test = async (title, fn) => {
+  let outcome;
+  try { const v = await fn(); outcome = v === true ? 'ok' : 'got ' + JSON.stringify(v); } catch (e) { outcome = 'threw ' + (e && e.message); }
+  results.push(`${title} => ${outcome}`);
+};
+const base = location.origin + '/test/';
+
+window.styleCheck = id => {
+  const css = el => getComputedStyle(document.getElementById(el));
+  if (id === 'gridTwo') { const [a, b] = document.querySelectorAll('#grid i'); return a.offsetTop === b.offsetTop && b.offsetLeft > a.offsetLeft + 100 ? 'ok' : [a.offsetTop, b.offsetTop, a.offsetLeft, b.offsetLeft].join(); }
+  const want = { varColor: 'rgb(255, 0, 0)', variant: 'rgba(255, 0, 0, 1)', nested: 'rgb(0, 128, 0)' }[id], got = css(id).color;
+  return got === want || got === want.replace(', 1)', ')').replace('rgba', 'rgb') ? 'ok' : got;
+};
+
+(async () => {
+  await test('module import', () => new Greeter().hello() + name === 'Hallo Weltpkg');
+  await test('live binding', () => { const before = count; add(1, 1); return count === before + 1; });
+  await test('dynamic import', async () => (await import('dir/lazy.js')).lazy);
+  await test('inline script', () => window.earlyTitle === 'Prüfseite');
+  await test('location', () => location.pathname === '/test/index.html' && window.location.search === '?q=1' && document.location.hash === '#frag' && document.URL === location.href);
+  await test('URL', () => new URL('../x?a=1&b=ä', location.href).searchParams.get('b') === 'ä');
+  await test('fetch text', async () => (await (await fetch('sub/add.js')).text()).includes('count++'));
+  await test('fetch POST JSON', async () => { const r = await fetch('echo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ä: 1 }) }); const j = await r.json(); return r.ok && j.method === 'POST' && j.type === 'application/json' && j.body === '{"ä":1}'; });
+  await test('fetch big body', async () => (await (await fetch('echo', { method: 'POST', body: 'x'.repeat(30000) })).json()).length === 30000);
+  await test('fetch binary', async () => new Uint8Array(await (await fetch('dot.png')).arrayBuffer())[1] === 80);
+  await test('fetch 404', async () => (await fetch('nix')).status === 404);
+  await test('fetch abort', async () => { const c = new AbortController(); const p = fetch('echo', { signal: c.signal }); c.abort(); try { await p; } catch (e) { return e.name === 'AbortError'; } });
+  await test('FormData', async () => { const f = new FormData(); f.append('a', 'ü'); f.append('f', new Blob(['abc'], { type: 'text/plain' }), 'n.txt'); const j = await (await fetch('echo', { method: 'POST', body: f })).json(); return j.type.startsWith('multipart/form-data; boundary=') && j.body.includes('filename="n.txt"') && j.body.includes('abc') && j.body.includes('ü'); });
+  await test('XMLHttpRequest', () => new Promise(ok => { const x = new XMLHttpRequest(); x.open('GET', 'echo'); x.responseType = 'json'; x.onload = () => ok(x.status === 200 && x.response.method === 'GET' && x.getResponseHeader('content-type').startsWith('application/json')); x.send(); }));
+  await test('XMLHttpRequest sync', () => { const x = new XMLHttpRequest(); x.open('GET', 'sub/add.js', false); x.send(); return x.responseText.includes('add'); });
+  await test('cookie', () => { document.cookie = 'fromscript=1; path=/; max-age=1000'; return document.cookie.includes('fromscript=1'); });
+  await test('localStorage', () => { localStorage.setItem('k', 'v'); return localStorage.getItem('k') === 'v' && localStorage.length === 1; });
+  await test('pushState', () => { history.pushState({ a: 1 }, '', '/test/other?z=1'); const ok = location.pathname === '/test/other' && history.state.a === 1; history.replaceState(null, '', base + 'index.html?q=1#frag'); return ok && location.search === '?q=1'; });
+  await test('template', () => { const c = document.querySelector('#t').content.cloneNode(true); document.body.append(c); return document.querySelector('.fromTemplate').textContent === 'Vorlage'; });
+  await test('template innerHTML', () => { const t = document.createElement('template'); t.innerHTML = '<tr><td>1</td></tr>'; return t.content.firstChild.nodeName === 'TR' && t.innerHTML.includes('<td>'); });
+  await test('custom element', () => { class M extends HTMLElement { connectedCallback() { this.textContent = 'lebt'; } } customElements.define('my-element', M); return document.getElementById('me').textContent === 'lebt'; });
+  await test('custom element created', () => { const e = document.createElement('my-element'); document.body.append(e); return e.textContent === 'lebt'; });
+  await test('details', () => { const p = document.getElementById('dp'); if (p.offsetHeight) return 'open at start'; document.querySelector('#d summary').click(); return p.offsetHeight > 0 && document.getElementById('d').hasAttribute('open'); });
+  await test('image srcset', () => { const i = document.getElementById('pic'); return i.src === base + 'dot.png?w=700' || i.src; });
+  await test('image by script', () => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i.naturalWidth === 8); i.onerror = () => no(new Error('no image')); i.src = 'dot.png?2'; }));
+  await test('image by innerHTML', () => new Promise(ok => { const d = document.createElement('div'); document.body.append(d); d.innerHTML = '<img src="dot.png?3">'; setTimeout(() => ok(d.firstChild.naturalWidth === 8), 900); }));
+  await test('script by script', () => new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'classic.js'; s.onload = () => ok(window.classic === 3); s.onerror = no; document.head.append(s); }));
+  await test('style by script', () => new Promise(ok => { const s = document.createElement('style'); s.textContent = '#link{color:var(--accent)}'; document.head.append(s); setTimeout(() => ok(getComputedStyle(document.getElementById('link')).color === 'rgb(255, 0, 0)'), 900); }));
+  await test('once listener', () => { let n = 0; const b = document.createElement('b'); b.addEventListener('x', () => n++, { once: true }); b.dispatchEvent(new Event('x')); b.dispatchEvent(new CustomEvent('x')); return n === 1; });
+  await test('observers', () => new Promise(ok => { new IntersectionObserver(e => ok(e[0].isIntersecting !== undefined)).observe(document.querySelector('h1')); }));
+  await test('svg classList', () => { const g = document.getElementById('sg'); g.classList.add('b', 'c'); return g.getAttribute('class') === 'a b c'; });
+  await test('closest and matches', () => document.querySelector('#nested').closest('#nestBox') !== null && document.querySelector('h1').matches(':is(h1, h2)'));
+  await test('regex', () => /(?<y>\d+)-(?<m>\d+)/u.exec('2026-12').groups.m === '12' && /\p{L}+/u.test('äö'));
+  await test('iterators', () => { const [a, ...rest] = new Set([1, 2, 3]); return a === 1 && rest.length === 2 && Object.fromEntries(new Map([['x', 1]])).x === 1; });
+  await test('Intl', () => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(1.5).includes('€'));
+  await test('MutationObserver order', async () => { let n = 0; queueMicrotask(() => n++); await null; await null; return n === 1; });
+  await test('userAgent', () => !/Trident|MSIE/.test(navigator.userAgent));
+  await test('blocked script', () => window.adLoaded === undefined);
+  await test('inline module', () => window.inlineModule === undefined || window.inlineModule === 5);
+  await test('structuredClone', () => structuredClone({ a: [1, new Date(0)] }).a[1].getTime() === 0);
+  window.finished = true;
+})();

@@ -1,0 +1,9 @@
+# Leichte Ausgaben bekannter Seiten. Format: Name | Muster (regulärer Ausdruck) | Ersatz
+DuckDuckGo | ^https?://(?:www\.|start\.)?duckduckgo\.com/(?:html/?)?\?(?:.*&)?q=([^&]+).*$ | https://html.duckduckgo.com/html/?q=$1
+Wikipedia | ^https?://(\w+)\.wikipedia\.org/ | https://$1.m.wikipedia.org/
+Wiktionary | ^https?://(\w+)\.wiktionary\.org/ | https://$1.m.wiktionary.org/
+Reddit | ^https?://(?:www\.|new\.|m\.)?reddit\.com/ | https://old.reddit.com/
+CNN | ^https?://(?:www\.|edition\.)?cnn\.com/?$ | https://lite.cnn.com/
+NPR | ^https?://(?:www\.)?npr\.org/?$ | https://text.npr.org/
+CBC | ^https?://(?:www\.)?cbc\.ca/(?:news/?)?$ | https://www.cbc.ca/lite/news
+Tagesschau | ^https?://(?:www\.)?tagesschau\.de/?$ | https://www.tagesschau.de/infoservices/alle-meldungen-100~rss2.xml
