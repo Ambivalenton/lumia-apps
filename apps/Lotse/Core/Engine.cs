@@ -48,6 +48,9 @@ namespace Lotse.Core
         /// <summary>A script changed the address without loading a page; true when it added a history entry.</summary>
         public event Action<Page, string, bool> AddressChanged;
 
+        /// <summary>The page probe.html reached us; tells which transport works on this phone.</summary>
+        public event Action<string> Probed;
+
         readonly Dictionary<string, Page> pages = new Dictionary<string, Page>();
         readonly Queue<string> order = new Queue<string>();
 
@@ -73,6 +76,12 @@ namespace Lotse.Core
                 while (order.Count > 60) pages.Remove(order.Dequeue());
                 return page;
             }
+        }
+
+        /// <summary>Makes sure an older page can still load its parts, for the Back key.</summary>
+        public void Keep(Page page)
+        {
+            lock (pages) if (!pages.ContainsKey(page.Id)) { pages[page.Id] = page; order.Enqueue(page.Id); }
         }
 
         /// <summary>Loads an address. Blocks; call it from a background thread.</summary>
@@ -189,7 +198,11 @@ namespace Lotse.Core
             int cut = path.IndexOfAny(new[] { '?', '#' });
             string query = cut < 0 ? "" : path.Substring(cut);
             var p = (cut < 0 ? path : path.Substring(0, cut)).TrimStart('/').Split('/');
-            if (p[0] == "a" && p.Length == 3) return Asset(p[2]);
+            if (p[0] == "a" && p.Length == 3)
+            {
+                if (p[2] == "probe.txt") { var h = Probed; if (h != null) h(p[1]); return LocalResponse.Text("ok", "text/plain"); }
+                return Asset(p[2]);
+            }
             Page page;
             lock (pages) if (!pages.TryGetValue(p[0], out page)) page = null;
             if (page == null || p.Length < 3) return null;

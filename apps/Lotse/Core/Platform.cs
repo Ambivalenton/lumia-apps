@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Lotse.Core
 {
@@ -16,6 +18,18 @@ namespace Lotse.Core
         /// <summary>Reads a file shipped with the app.</summary>
         byte[] ReadAsset(string name);
         void Log(string message);
+    }
+
+    /// <summary>
+    /// Network work blocks its thread. The phone's thread pool has only a few and grows slowly, so each such job gets a
+    /// thread of its own.
+    /// </summary>
+    public static class Background
+    {
+        public static Task<T> Run<T>(Func<T> work)
+        {
+            return Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        }
     }
 
     /// <summary>Turns modern JavaScript into the dialect Internet Explorer 11 understands.</summary>

@@ -17,7 +17,7 @@ const small = async code => (await minify(code, { ecma: 5, ie8: false, safari10:
   write('shim.js', await small(own('shim.js')));
   write('page.css', own('page.css'));
   write('compiler.js', await small(own('compiler.js')));
-  write('compiler.html', own('compiler.html'));
+  for (const f of ['compiler.html', 'probe.html']) write(f, own(f));
   write('typescript.js', await small(lib('typescript/lib/typescript.js')));
   write('reader.js', await small(lib('@mozilla/readability/Readability.js') + '\n' + own('reader.js')));
 })().catch(e => { console.error(e); process.exit(1); });

@@ -288,7 +288,7 @@ namespace Lotse.Core
                     if ((tag["media"] ?? "").Trim() == "print") continue;
                     order.Add(() =>
                     {
-                        var task = Task.Run(() => ReadSheet(text, Url, 0));
+                        var task = Background.Run(() => ReadSheet(text, Url, 0));
                         lock (inlineSheets) inlineSheets.Add(task);
                         return task;
                     });
@@ -463,7 +463,7 @@ namespace Lotse.Core
             lock (sheetsByUrl)
             {
                 Task<CssRewriter.Sheet> task;
-                if (!sheetsByUrl.TryGetValue(url, out task)) sheetsByUrl[url] = task = Task.Run(() => FetchSheet(url, 0));
+                if (!sheetsByUrl.TryGetValue(url, out task)) sheetsByUrl[url] = task = Background.Run(() => FetchSheet(url, 0));
                 return task;
             }
         }
@@ -493,7 +493,7 @@ namespace Lotse.Core
                 catch (Exception e) { engine.Platform.Log("CSS " + url + ": " + e.Message); sheet = css.Read("", url); }
             if (sheet.Imports.Count > 0 && depth < 4)
             {
-                var list = sheet.Imports.Select(i => Urls.Resolve(url, i)).Where(u => u != null).Take(20).Select(u => Task.Run(() => FetchSheet(u, depth + 1))).ToList();
+                var list = sheet.Imports.Select(i => Urls.Resolve(url, i)).Where(u => u != null).Take(20).Select(u => Background.Run(() => FetchSheet(u, depth + 1))).ToList();
                 var done = list.Select(t => t.Result).ToList();
                 lock (imports) imports[sheet] = done;
             }

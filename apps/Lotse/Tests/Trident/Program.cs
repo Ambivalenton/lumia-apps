@@ -14,6 +14,14 @@ using System.Windows.Forms;
 using Lotse.Core;
 using Microsoft.Win32;
 
+/// <summary>window.external of the compiler page. COM only accepts public classes outside of others.</summary>
+[ComVisible(true)]
+public class External
+{
+    internal Action<string> Received;
+    public void notify(string text) { Received(text); }
+}
+
 /// <summary>
 /// Runs the browser core with the Internet Explorer 11 engine of Windows, the desktop sibling of the engine in the
 /// phone. Usage: Trident.exe [apps/Lotse] [output folder] [features | name=address ...]
@@ -27,13 +35,6 @@ static class Program
     static string root, output, local;
     static bool completed;
     static readonly List<string> navigations = new List<string>();
-
-    [ComVisible(true)]
-    public class External
-    {
-        public Action<string> Received;
-        public void notify(string text) { Received(text); }
-    }
 
     /// <summary>The compiler page in a second, invisible browser, as in the app.</summary>
     class PageCompiler : IScriptCompiler
