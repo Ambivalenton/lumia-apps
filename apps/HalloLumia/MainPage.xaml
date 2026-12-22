@@ -1,0 +1,19 @@
+<phone:PhoneApplicationPage
+    x:Class="HalloLumia.MainPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:phone="clr-namespace:Microsoft.Phone.Controls;assembly=Microsoft.Phone"
+    xmlns:shell="clr-namespace:Microsoft.Phone.Shell;assembly=Microsoft.Phone"
+    FontFamily="{StaticResource PhoneFontFamilyNormal}"
+    FontSize="{StaticResource PhoneFontSizeNormal}"
+    Foreground="{StaticResource PhoneForegroundBrush}"
+    SupportedOrientations="Portrait"
+    Orientation="Portrait"
+    shell:SystemTray.IsVisible="True">
+    <StackPanel Margin="24,17,24,28">
+        <TextBlock Text="hallo lumia" Style="{StaticResource PhoneTextTitle1Style}" Margin="-4,0,0,24" />
+        <TextBlock x:Name="DeviceText" TextWrapping="Wrap" Margin="0,0,0,24" />
+        <Button Content="Internetverbindung testen" Click="TestConnections" Margin="-12,0" />
+        <TextBlock x:Name="ResultText" TextWrapping="Wrap" Margin="0,24,0,0" />
+    </StackPanel>
+</phone:PhoneApplicationPage>

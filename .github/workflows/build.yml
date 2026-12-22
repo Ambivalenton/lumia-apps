@@ -1,0 +1,70 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache SDK packages
+        id: sdk
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/wpsdk
+          key: wpsdk-${{ hashFiles('ci/Get-WpSdk.ps1') }}
+
+      - name: Download SDK packages
+        if: steps.sdk.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./ci/Get-WpSdk.ps1 -Destination "$env:RUNNER_TEMP/wpsdk"
+
+      - name: Install Windows Phone 8.1 SDK
+        shell: pwsh
+        run: ./ci/Install-WpSdk.ps1 -Source "$env:RUNNER_TEMP/wpsdk"
+
+      - name: Build apps
+        shell: pwsh
+        run: ./ci/Build-Apps.ps1 -BuildNumber ${{ github.run_number }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xap
+          path: dist/*.xap
+          if-no-files-found: error
+
+      - name: Keep setup logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: setup-logs
+          path: ${{ runner.temp }}/msi-*.log
+
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: xap
+          path: dist
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "build-${{ github.run_number }}" dist/*.xap \
+            --target "$GITHUB_SHA" --title "Build ${{ github.run_number }}" --generate-notes --latest
