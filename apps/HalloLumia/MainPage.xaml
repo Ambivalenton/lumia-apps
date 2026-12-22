@@ -10,10 +10,12 @@
     SupportedOrientations="Portrait"
     Orientation="Portrait"
     shell:SystemTray.IsVisible="True">
+    <ScrollViewer>
     <StackPanel Margin="24,17,24,28">
         <TextBlock Text="hallo lumia" Style="{StaticResource PhoneTextTitle1Style}" Margin="-4,0,0,24" />
         <TextBlock x:Name="DeviceText" TextWrapping="Wrap" Margin="0,0,0,24" />
         <Button Content="Internetverbindung testen" Click="TestConnections" Margin="-12,0" />
         <TextBlock x:Name="ResultText" TextWrapping="Wrap" Margin="0,24,0,0" />
     </StackPanel>
+    </ScrollViewer>
 </phone:PhoneApplicationPage>
