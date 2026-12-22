@@ -6,19 +6,6 @@ $lotse = "$root\apps\Lotse"
 $out = "$lotse\out"
 $pf = ${env:ProgramFiles(x86)}
 
-# The Visual Studio core package also holds the targets for WinRT apps.
-$xaml = "$pf\MSBuild\Microsoft\WindowsXaml\v14.0"
-if (-not (Test-Path "$xaml\Microsoft.Windows.UI.Xaml.CSharp.targets")) {
-    $source = Get-ChildItem "$env:RUNNER_TEMP\vs-core" -Recurse -Filter Microsoft.Windows.UI.Xaml.CSharp.targets |
-        Where-Object { $_.FullName -match 'v14\.0' } | Select-Object -First 1
-    if (-not $source) { throw 'Targets for WinRT apps not found in the Visual Studio core package' }
-    Get-ChildItem "$env:RUNNER_TEMP\vs-core" -Recurse -Filter *Xaml*.targets | ForEach-Object { Write-Host $_.FullName }
-    Get-ChildItem "$env:RUNNER_TEMP\vs-core" -Recurse -Directory | Where-Object { $_.FullName -match 'WindowsXaml' } | ForEach-Object { Write-Host $_.FullName }
-    Get-ChildItem "$env:RUNNER_TEMP\wpsdk","$pf\MSBuild" -Recurse -Filter *Xaml* | ForEach-Object { Write-Host $_.FullName }
-    New-Item -ItemType Directory -Force $xaml | Out-Null
-    Copy-Item "$($source.DirectoryName)\*" $xaml -Recurse -Force
-}
-
 # Web parts, filter lists and certificates.
 New-Item -ItemType Directory -Force "$out\web", "$out\lib", "$root\dist" | Out-Null
 Push-Location "$lotse\Web"
@@ -38,27 +25,44 @@ if ((Get-FileHash $package -Algorithm SHA256).Hash -ne '982051b68664e0332e405267
 Expand-Archive $package "$env:RUNNER_TEMP\bouncycastle" -Force
 Copy-Item -LiteralPath "$env:RUNNER_TEMP\bouncycastle\lib\portable-net40+sl5+win8+wp8+wpa81\BouncyCastle.Crypto.dll" "$out\lib"
 
-$manifest = "$lotse\App\Package.appxmanifest"
-[xml]$xml = Get-Content $manifest -Encoding UTF8
-$xml.Package.Identity.SetAttribute('Version', "1.0.$BuildNumber.0")
-$xml.Save($manifest)
+# The SDK packages lack the project type for WinRT apps. Without XAML files the compiler and the two
+# packaging tools are all it takes.
+$app = "$out\app"
+if (Test-Path $app) { Remove-Item $app -Recurse }
+New-Item -ItemType Directory $app | Out-Null
+$references = Get-ChildItem "$pf\Reference Assemblies\Microsoft\Framework\WindowsPhoneApp\v8.1\*.dll"
+$winmd = Get-ChildItem "$pf\Windows Phone Kits\8.1" -Recurse -Filter Windows.winmd | Select-Object -First 1
+if ($references.Count -lt 50 -or -not $winmd) { throw 'Windows Phone 8.1 reference files not found' }
+$arguments = @('/noconfig', '/nostdlib+', '/target:appcontainerexe', '/platform:arm', '/optimize+', '/debug:pdbonly', '/langversion:6',
+    '/utf8output', '/nologo', '/highentropyva+', '/subsystemversion:6.02', '/define:NETFX_CORE,WINDOWS_PHONE_APP', '/nowarn:1701,1702,2008,4014',
+    '/main:Lotse.App', "/out:$app\Lotse.exe", "/reference:$($winmd.FullName)", "/reference:$out\lib\BouncyCastle.Crypto.dll")
+$arguments += $references | ForEach-Object { "/reference:$($_.FullName)" }
+$arguments += Get-ChildItem "$lotse\App\*.cs", "$lotse\Core\*.cs" | ForEach-Object { $_.FullName }
+& "$pf\MSBuild\14.0\Bin\csc.exe" $arguments
+if ($LASTEXITCODE -ne 0) { throw 'Compiling Lotse failed' }
+
+Copy-Item "$out\web", "$lotse\App\Assets" $app -Recurse
+Copy-Item "$out\lib\BouncyCastle.Crypto.dll" $app
+Move-Item "$app\Lotse.pdb" "$out\Lotse.pdb" -Force
+[xml]$xml = Get-Content "$lotse\App\AppxManifest.xml" -Encoding UTF8
+$xml.Package.Identity.SetAttribute('Version', "1.0.$BuildNumber.0") # the phone only updates to a higher one
+$xml.Save("$app\AppxManifest.xml")
 
 $tools = Get-ChildItem "$pf\Windows Kits\10\bin\*\x86\makepri.exe" |
     Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1 -ExpandProperty DirectoryName
-& "$pf\MSBuild\14.0\Bin\MSBuild.exe" "$lotse\App\Lotse.csproj" /t:Rebuild /p:Configuration=Release /p:Platform=ARM `
-    /p:VisualStudioVersion=14.0 /p:GenerateAppxPackageOnBuild=true "/p:AppxPackageDir=$env:RUNNER_TEMP\lotse-appx\" `
-    "/p:MakePriExeFullPath=$tools\makepri.exe" "/p:MakeAppxExeFullPath=$tools\makeappx.exe" /v:minimal /nologo
-if ($LASTEXITCODE -ne 0) { throw 'Build of Lotse failed' }
-
-$appx = @(Get-ChildItem "$env:RUNNER_TEMP\lotse-appx" -Recurse -Filter *.appx | Where-Object { $_.FullName -notmatch 'Dependencies' })
-if ($appx.Count -ne 1) { throw "Expected one .appx, found $($appx.Count)" }
+& "$tools\makepri.exe" createconfig /cf "$out\priconfig.xml" /dq lang-de-DE_scale-240 /pv 8.1.0 /o
+if ($LASTEXITCODE -ne 0) { throw 'makepri createconfig failed' }
+& "$tools\makepri.exe" new /pr $app /cf "$out\priconfig.xml" /mn "$app\AppxManifest.xml" /of "$app\resources.pri" /o
+if ($LASTEXITCODE -ne 0) { throw 'makepri failed' }
+$appx = "$root\dist\Lotse.appx"
+& "$tools\makeappx.exe" pack /d $app /p $appx /o /l
+if ($LASTEXITCODE -ne 0) { throw 'makeappx failed' }
 
 # A package without these parts would install but not work.
-& "$tools\makeappx.exe" unpack /p $appx[0].FullName /d "$env:RUNNER_TEMP\lotse-check" /o /q
+$check = "$out\check"
+& "$tools\makeappx.exe" unpack /p $appx /d $check /o /l | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'The package cannot be unpacked' }
-foreach ($file in 'Lotse.exe', 'BouncyCastle.Crypto.dll', 'resources.pri', 'AppxManifest.xml', 'web\shim.js', 'web\polyfills.js', 'web\typescript.js', 'web\compiler.html', 'web\probe.html', 'web\reader.js', 'web\page.css', 'web\lite.txt', 'web\roots.pem', 'web\filter-easylist.txt', 'web\filter-german.txt') {
-    if (-not (Test-Path "$env:RUNNER_TEMP\lotse-check\$file")) { throw "$file is missing in the package" }
+foreach ($file in 'Lotse.exe', 'BouncyCastle.Crypto.dll', 'resources.pri', 'AppxManifest.xml', 'web\shim.js', 'web\polyfills.js', 'web\typescript.js', 'web\compiler.js', 'web\compiler.html', 'web\probe.html', 'web\reader.js', 'web\page.css', 'web\lite.txt', 'web\roots.pem', 'web\filter-easylist.txt', 'web\filter-german.txt') {
+    if (-not (Test-Path "$check\$file")) { throw "$file is missing in the package" }
 }
-Get-Content "$env:RUNNER_TEMP\lotse-check\AppxManifest.xml" | Write-Host
-Copy-Item $appx[0].FullName "$root\dist\Lotse.appx"
-Write-Host "Built Lotse.appx ($($appx[0].Length) bytes)"
+Write-Host "Built Lotse.appx ($((Get-Item $appx).Length) bytes)"
