@@ -8,6 +8,7 @@ Ein Browser für Windows Phone 8.1. Er zeigt Seiten mit der eingebauten Internet
 | `Core/AdBlock.cs` | Filterlisten im EasyList-Format |
 | `Core/Html.cs`, `Page.cs`, `Css.cs` | Schreiben Seiten um: CSS-Variablen, Grid, verschachtelte Regeln und mehr |
 | `Core/Script*.cs` | Übersetzt heutiges JavaScript nach ES5, rund 40-mal schneller als TypeScript in der alten Engine |
+| `Core/WebP.cs`, `Woff2.cs` | Wandeln heutige Bilder und Schriften in solche um, die die Engine kennt |
 | `Web/language.js` | Ersatz für `Proxy`, neue reguläre Ausdrücke und Selektoren |
 | `Web/shim.js` | Ergänzt fehlende Browserfunktionen wie `fetch`, Module und `history` |
 | `Core/Engine.cs` | Beantwortet jede Anfrage der Seite. Die Engine geht nie selbst ins Netz, außer in der Darstellung „Original“ |
@@ -24,7 +25,8 @@ Die Webseiten der KI-Anbieter prüfen, ob der Browser aktuell ist. claude.ai lä
 ## Grenzen
 
 - Seiten hinter einer Bot-Prüfung wie der von Cloudflare gehen oft nicht.
-- `Proxy` ist nur nachgebildet: Eigenschaften, die später dazukommen, und Listen bemerkt er nicht.
+- `Proxy` ist nur nachgebildet: Neue Eigenschaften bemerkt er erst beim nächsten Zugriff.
+- Shadow DOM fehlt, Seiten aus Webkomponenten bleiben deshalb teilweise ohne Gestaltung.
 - AVIF-Bilder, WebAssembly und kopiergeschützte Videos gehen nicht.
 - Das erste Öffnen großer Seiten dauert, weil ihre Skripte erst übersetzt werden. Danach liegen sie im Zwischenspeicher.
 - Nicht fürs Online-Banking. Die Engine des Handys bekommt keine Sicherheitsupdates mehr.
@@ -35,4 +37,4 @@ Die Webseiten der KI-Anbieter prüfen, ob der Browser aktuell ist. claude.ai lä
 
 ## Fremde Bestandteile
 
-BouncyCastle (MIT), WebP-Decoder nach golang.org/x/image (BSD), core-js (MIT), Readability (Apache 2.0), custom-elements (BSD), intersection-observer (W3C), resize-observer-polyfill (MIT), web-streams-polyfill (MIT), tslib (0BSD), Wörterliste von Brotli (MIT). Filterlisten: [EasyList, EasyList Germany, EasyPrivacy](https://easylist.to/) und Fanboy's Cookiemonster (GPLv3 oder CC BY-SA 3.0). Zertifikate: Mozilla über curl.se (MPL 2.0). Der Bau lädt alles von den Herstellern, im Repo liegt nur eigener Code.
+BouncyCastle (MIT), WebP-Decoder nach golang.org/x/image (BSD), core-js (MIT), Readability (Apache 2.0), custom-elements (BSD), intersection-observer (W3C), resize-observer-polyfill (MIT), web-streams-polyfill (MIT), tslib (0BSD), Wörterliste von Brotli (MIT). Filterlisten: [EasyList, EasyList Germany, EasyPrivacy](https://easylist.to/) und Fanboy's Cookiemonster (GPLv3 oder CC BY-SA 3.0). Zertifikate: Mozilla über curl.se (MPL 2.0). Der Bau lädt alles von den Herstellern, im Repo liegen nur eigener Code und die Testschrift Inter (OFL).

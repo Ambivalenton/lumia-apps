@@ -393,7 +393,7 @@ namespace Lotse.Core
             if (url != null)
             {
                 tag["src"] = Map("s", url);
-                tag["data-lo-src"] = url;
+                tag["data-lo-src"] = src;
                 tag.Write(html);
                 html.Append("</script>");
                 return;

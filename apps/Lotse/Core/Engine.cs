@@ -214,7 +214,9 @@ namespace Lotse.Core
                 case "d": return p[2] == "index.html" ? LocalResponse.Text(page.Html, "text/html") : null;
                 case "c": return LocalResponse.Text(page.Style(page.Unmap(p[2])), "text/css");
                 case "n": return LocalResponse.Text(page.InlineStyle(int.Parse(p[2])), "text/css");
-                case "j": return LocalResponse.Text(Compile(page.InlineScript(int.Parse(p[2])), page.Url, false), "application/javascript");
+                case "j":
+                    string inline = page.InlineScript(int.Parse(p[2]));
+                    return LocalResponse.Text(Announce(Compile(inline, page.Url, false), inline, "/j/" + p[2] + "/"), "application/javascript");
                 case "s": return Script(page, page.Unmap(p[2]), false);
                 case "m": return Script(page, page.Unmap(p[2]), true);
                 case "f": return Frame(page, page.Unmap(p[2]));
@@ -244,7 +246,15 @@ namespace Lotse.Core
                 if (module && response.ContentType.Contains("json")) source = "export default " + source;
             }
             string code = Compile(source, url, module);
-            return LocalResponse.Text(module ? "__lo.define(" + Json.Text(url) + ",function(System){" + code + "\n});" : code, "application/javascript");
+            return LocalResponse.Text(module ? "__lo.define(" + Json.Text(url) + ",function(System){" + code + "\n});" : Announce(code, source, page.Map("s", url)), "application/javascript");
+        }
+
+        /// <summary>The old engine does not know document.currentScript, so scripts that ask for it say who they are.</summary>
+        static string Announce(string code, string source, string path)
+        {
+            if (source.IndexOf("currentScript", StringComparison.Ordinal) < 0) return code;
+            string strict = code.StartsWith("\"use strict\";") || code.StartsWith("'use strict';") ? code.Substring(0, 13) : "";
+            return strict + "window.__lo&&__lo.run&&__lo.run(" + Json.Text(path) + ");" + code.Substring(strict.Length) + "\n;window.__lo&&__lo.run&&__lo.run();";
         }
 
         /// <summary>Turns modern JavaScript into the dialect that Internet Explorer 11 understands.</summary>

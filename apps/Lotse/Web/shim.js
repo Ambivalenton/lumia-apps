@@ -332,9 +332,16 @@
       if (el.nodeName === 'LINK' && !/stylesheet/i.test(el.rel || '')) return resolve(value);
       if (el.nodeName === 'SCRIPT' && /^module$/i.test(el.type || '')) { el.type = 'lotse/module'; var url = resolve(real(value)); native.setTimeout.call(win, function () { lo.module(url, el); }, 0); }
       el.__loReal = resolve(real(value));
+      el.__loRaw = value;
       if (el.nodeName === 'IFRAME' && el.__loReal.indexOf(location.origin + '/') !== 0) native.setAttribute.call(el, 'sandbox', 'allow-scripts allow-forms allow-popups');
       return map(rule[0], value, rule[1](value));
     }
+    /* The page gets back what it wrote, not our address. */
+    def(Element.prototype, 'getAttribute', function (name) {
+      var v = native.getAttribute.call(this, name);
+      if (v === null || v.charAt(0) !== '/' || v.indexOf('/' + lo.page + '/') !== 0) return v;
+      return this.__loRaw || native.getAttribute.call(this, 'data-lo-src') || real(localRoot + v);
+    });
     [[win.HTMLImageElement, 'src'], [win.HTMLScriptElement, 'src'], [win.HTMLIFrameElement, 'src'], [win.HTMLLinkElement, 'href']].forEach(function (x) {
       var d = x[0] && accessor(x[0].prototype, x[1]);
       if (!d) return;
@@ -413,7 +420,8 @@
         for (; job.i < job.list.length; job.i++) {
           if ((job.i & 31) === 31 && Date.now() > end) { widening = native.setTimeout.call(win, widen, 30); return; }
           var el = job.list[job.i], width = el.offsetWidth, parent = el.parentNode;
-          if (!(width >= 0) || el.scrollWidth <= width + 1 || !parent || parent.nodeType !== 1) continue;
+          /* Only short labels: for anything larger, what sticks out says little about the words. */
+          if (!(width >= 0) || el.scrollWidth <= width + 1 || el.scrollWidth > win.innerWidth || !parent || parent.nodeType !== 1 || parent.children.length < 2 || el.textContent.trim().length > 40) continue;
           var outer = win.getComputedStyle(parent);
           if (!/flex/.test(outer.display) || !/^row/.test(outer.flexDirection)) continue;
           var own = win.getComputedStyle(el);
@@ -860,7 +868,16 @@
     missing(N, 'getRootNode', function () { var n = this; while (n.parentNode) n = n.parentNode; return n; });
     def(doc, 'contains', function (n) { return n === doc || doc.documentElement.contains(n); });
     missing(doc, 'scrollingElement', doc.documentElement);
+    var running = null;
+    lo.run = function (path) {
+      running = null;
+      if (!path) return;
+      var all = doc.getElementsByTagName('script');
+      for (var i = all.length - 1; i >= 0 && !running; i--) if ((native.getAttribute.call(all[i], 'src') || '').indexOf(path) >= 0) running = all[i];
+      native.setTimeout.call(win, function () { running = null; }, 0);
+    };
     if (!('currentScript' in doc)) getter(doc, 'currentScript', function () {
+      if (running) return running;
       var list = doc.getElementsByTagName('script'), i;
       if (doc.readyState === 'loading') return list[list.length - 1] || null;
       for (i = list.length - 1; i >= 0; i--) if (list[i].readyState === 'interactive') return list[i];

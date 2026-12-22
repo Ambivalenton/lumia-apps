@@ -54,6 +54,10 @@ static class Program
         foreach (var kv in new Dictionary<string, int> { { "FEATURE_BROWSER_EMULATION", 11001 }, { "FEATURE_MAXCONNECTIONSPERSERVER", 6 }, { "FEATURE_96DPI_PIXEL", 1 } })
             Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Internet Explorer\Main\FeatureControl\" + kv.Key).SetValue("Trident.exe", kv.Value, RegistryValueKind.DWord);
 
+        // Windows Server forbids web pages their own fonts.
+        for (int zone = 0; zone < 5; zone++) Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings\Zones\" + zone).SetValue("1604", 0, RegistryValueKind.DWord);
+        Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap").SetValue("IEHarden", 0, RegistryValueKind.DWord);
+
         platform = new TestPlatform(Path.Combine(Path.GetTempPath(), "lotse-" + Process.GetCurrentProcess().Id), Path.Combine(root, "Web/out"));
         var roots = new RootStore();
         roots.AddPem(File.ReadAllText(Path.Combine(root, "out/roots.pem")));
