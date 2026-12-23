@@ -39,19 +39,20 @@ jobs:
       - shell: pwsh
         run: |
           ./ci/Install-WpSdk.ps1 -Source "$env:RUNNER_TEMP/wpsdk"
+          ./ci/Build-Apps.ps1 -BuildNumber 1
           ./ci/Build-Lotse.ps1 -BuildNumber 1 -Platform x86
           ./ci/Build-Suchtaste.ps1 -BuildNumber 1 -Platform x86
       - uses: actions/upload-artifact@v4
         with:
           name: x86
-          path: dist/*.appx
+          path: dist/*.*
 
   key:
     needs: build
     strategy:
       fail-fast: false
       matrix:
-        case: [control, old, fixed, default, natural]
+        case: [fixed, default, alarms, xap, only]
     runs-on: windows-2022
     timeout-minutes: 40
     steps:

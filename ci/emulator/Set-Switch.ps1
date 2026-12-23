@@ -1,10 +1,11 @@
 # Changes the emulator's image before its first start, the way the app Suchtaste changes a phone.
 # The region becomes Germany, because Cortana takes the key in the USA.
 # control: nothing else. old: as in build 36. fixed, default: as now, with both forms of the address.
+# alarms, xap: other apps in place of Lotse, one built in and one of ours in Silverlight. only: without a web address.
 # natural: Ukraine, where Windows itself does without Bing, with Lotse as the search provider.
-param([Parameter(Mandatory)][ValidateSet('control', 'old', 'fixed', 'default', 'natural')][string]$Case)
+param([Parameter(Mandatory)][ValidateSet('control', 'old', 'fixed', 'default', 'natural', 'alarms', 'xap', 'only')][string]$Case)
 $ErrorActionPreference = 'Stop'
-$switched = $Case -in 'old', 'fixed', 'default'
+$switched = $Case -notin 'control', 'natural'
 $image = "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows Phone\v8.1\Emulation\Images\flash.vhd"
 Set-ItemProperty $image IsReadOnly $false
 $disk = Mount-VHD $image -Passthru | Get-Disk
@@ -47,11 +48,16 @@ foreach ($hive in 'C:\image\main\Users\Default\NTUSER.DAT', "$system\config\DEFA
     Invoke-Reg add "$region\Geo" /f /v Nation /t REG_SZ /d $(if ($Case -eq 'natural') { 241 } else { 94 })
     $key = 'HKLM\WpUser\Software\Microsoft\Internet Explorer\SearchProviders'
     if ($Case -ne 'control') {
-        $page = if ($Case -eq 'default') { '_default' } else { 'App' }
+        $app = switch ($Case) {
+            'default' { '5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11/_default' }
+            'alarms' { '5B04B775-356B-4AA0-AAF8-6491FFEA560A/_default' }
+            'xap' { 'a6d1c1b4-95a7-4b0e-9e63-0c1b7e6f3d21/_default' }
+            default { '5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11/App' }
+        }
         Invoke-Reg add $key /f /v DefaultProvider /t REG_SZ /d Lotse
         Invoke-Reg add "$key\Lotse" /f /v DisplayName /t REG_SZ /d Lotse
-        Invoke-Reg add "$key\Lotse" /f /v AppUri /t REG_SZ /d "app://5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11/${page}?aktion=suche&q={searchTerms}"
-        Invoke-Reg add "$key\Lotse" /f /v Url /t REG_SZ /d 'https://www.google.com/search?q={searchTerms}'
+        Invoke-Reg add "$key\Lotse" /f /v AppUri /t REG_SZ /d "app://${app}?aktion=suche&q={searchTerms}"
+        if ($Case -ne 'only') { Invoke-Reg add "$key\Lotse" /f /v Url /t REG_SZ /d 'https://www.google.com/search?q={searchTerms}' }
     }
     [GC]::Collect(); [GC]::WaitForPendingFinalizers()
     Invoke-Reg unload HKLM\WpUser

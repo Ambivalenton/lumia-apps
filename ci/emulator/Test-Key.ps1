@@ -13,10 +13,17 @@ function Press-Search([string]$Name) {
     Save-Desktop "$Case-$Name-later"
 }
 
+if ($Case -eq 'xap') {
+    Invoke-Limited $deploy "/installlaunch `"$dist\HalloLumia.xap`" /targetdevice:1" 400
+    Start-Sleep 20
+}
 Invoke-Limited $deploy "/installlaunch `"$dist\Lotse.appx`" /targetdevice:1" 400
 Start-Sleep 45
 Save-Desktop "$Case-lotse"
 Press-Search 'key'
+Touch-Phone 433 584 # the left button, "recommended" where Internet Explorer asks
+Start-Sleep 25
+Save-Desktop "$Case-tapped"
 Get-VM | ForEach-Object { Write-Host "$($_.Name) $($_.State) $($_.Uptime)"; Restart-VM $_ -Force }
 Start-Sleep 150
 Get-VM | ForEach-Object { Write-Host "$($_.Name) $($_.State) $($_.Uptime)" }
