@@ -5,15 +5,17 @@
 # web: no app, but a web page that opens Lotse through its protocol; Test-Key.ps1 serves it. app: the page that the app Suchtaste uses.
 # natural: Ukraine, where Windows itself does without Bing, with Lotse as the search provider.
 # untouched: only the region, to see what Windows builds by itself.
+# apps, real: without an update from Bing, like the Lumia 1020 here. Change-Phone.ps1 does the rest between two starts:
+# apps sets the provider for the apps' user alone, real lets the app Suchtaste do everything itself.
 # Version is the number built into BingConfigurationClient.dll: 35 in 8.1, 1011 in Update 1.
-param([Parameter(Mandatory)][ValidateSet('control', 'old', 'fixed', 'default', 'natural', 'alarms', 'plain', 'plaindefault', 'web', 'app', 'untouched')][string]$Case, [int]$Version = 35)
+param([Parameter(Mandatory)][ValidateSet('control', 'old', 'fixed', 'default', 'natural', 'alarms', 'plain', 'plaindefault', 'web', 'app', 'untouched', 'apps', 'real')][string]$Case, [int]$Version = 35)
 $ErrorActionPreference = 'Stop'
-$switched = $Case -notin 'control', 'natural', 'untouched'
+$switched = $Case -notin 'control', 'natural', 'untouched', 'real'
 $image = "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows Phone\v8.1\Emulation\Images\flash.vhd"
 Set-ItemProperty $image IsReadOnly $false
 . "$PSScriptRoot\Mount-Phone.ps1" -Image $image
 $base = "$data\BingConfiguration"
-$update = '7.2'
+$update = if ($Case -in 'apps', 'real') { '' } else { '7.2' }
 
 # What Windows itself has built on a phone in use.
 if ($Case -ne 'untouched') {
@@ -36,7 +38,7 @@ Invoke-Reg load HKLM\WpSystem "$system\config\SYSTEM"
 $key = 'HKLM\WpSystem\SearchMaps\Configuration'
 if ($Case -ne 'untouched') {
     Invoke-Reg add $key /f /v DefaultConfigurationVersion /t REG_DWORD /d $Version
-    Invoke-Reg add $key /f /v UpdateVersion /t REG_SZ /d $update
+    if ($update) { Invoke-Reg add $key /f /v UpdateVersion /t REG_SZ /d $update }
     Invoke-Reg add $key /f /v IfConfigurationStorageBaseBuilt /t REG_DWORD /d 1
     Invoke-Reg add $key /f /v BingConfigurationStorageFolder /t REG_SZ /d $folder
 }
@@ -45,7 +47,7 @@ foreach ($hive in $user, "$system\config\DEFAULT") {
     $region = 'HKLM\WpUser\Control Panel\International'
     Invoke-Reg add "$region\Geo" /f /v Nation /t REG_SZ /d $(if ($Case -eq 'natural') { 241 } else { 94 })
     $key = 'HKLM\WpUser\Software\Microsoft\Internet Explorer\SearchProviders'
-    if ($Case -notin 'control', 'untouched') {
+    if ($Case -notin 'control', 'untouched', 'apps', 'real') {
         $app = switch ($Case) {
             'default' { '5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11/_default?aktion=suche&q={searchTerms}' }
             'plaindefault' { '5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11/_default' }

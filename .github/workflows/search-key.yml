@@ -51,10 +51,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [app, untouched]
-        image: ["8.1", "update1"]
-        exclude:
-          - { case: app, image: "8.1" }
+        case: [apps, real]
+        image: ["8.1"]
     runs-on: windows-2022
     timeout-minutes: 50
     steps:
@@ -76,13 +74,9 @@ jobs:
       - shell: powershell
         run: ./ci/emulator/Set-Switch.ps1 -Case ${{ matrix.case }} -Version ${{ matrix.image == 'update1' && 1011 || 35 }}
       - shell: powershell
-        timeout-minutes: 20
+        timeout-minutes: 30
         run: ./ci/emulator/Test-Key.ps1 -Case ${{ matrix.case }}
       - if: always()
         shell: powershell
         timeout-minutes: 5
         run: ./ci/emulator/Show-State.ps1
-      # Does Bing still hand out newer settings? They would replace ours.
-      - if: always()
-        shell: powershell
-        run: foreach ($name in 'rwsettingblue', 'rwsettingbluegdr1') { curl.exe -s -i -L -m 30 "https://ssl-api.bing.com/winphone/clientconfig/$name.xml" | Select-Object -First 45 | ForEach-Object { $_.Substring(0, [Math]::Min(300, $_.Length)) } }

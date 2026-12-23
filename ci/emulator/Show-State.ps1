@@ -18,6 +18,21 @@ foreach ($file in Get-ChildItem "$data\BingConfiguration" -Recurse -Force) {
     $line = [regex]::Match([IO.File]::ReadAllText($file.FullName), '<SearchEnabled[^>]*>').Value
     Write-Host "$($file.FullName) $($file.Length) $($file.LastWriteTime) $line"
 }
+foreach ($path in "$data\BingConfiguration", "$data\BingConfiguration\BingConfiguration_de-DE.xml", "$data\BingConfiguration\Suchtaste", "$data\BingConfiguration\Suchtaste\BingConfiguration_de-DE.xml") {
+    if (Test-Path $path) { icacls $path | Out-String | Write-Host }
+}
+foreach ($hive in Get-ChildItem "$(Join-Path (Split-Path $data) 'Users')\*\NTUSER.DAT*" -Force | Group-Object { $_.Directory.Name }) {
+    $to = "$copy\$($hive.Name)"
+    New-Item -ItemType Directory -Force $to | Out-Null
+    $hive.Group | ForEach-Object { Copy-Item $_.FullName $to -Force -ErrorAction SilentlyContinue }
+    Get-ChildItem $to -Force | ForEach-Object { $_.Attributes = 'Normal' }
+    Write-Host "User $($hive.Name)"
+    try { Invoke-Reg load HKLM\WpUserAfter "$to\NTUSER.DAT" } catch { Write-Host "$_"; continue }
+    reg.exe query 'HKLM\WpUserAfter\Software\Microsoft\Internet Explorer\SearchProviders' /s | Out-String | Write-Host
+    reg.exe query 'HKLM\WpUserAfter\Control Panel\International\Geo' | Out-String | Write-Host
+    [GC]::Collect(); [GC]::WaitForPendingFinalizers()
+    Invoke-Reg unload HKLM\WpUserAfter
+}
 [GC]::Collect(); [GC]::WaitForPendingFinalizers()
 Invoke-Reg unload HKLM\WpAfter
 Dismount-VHD $image
