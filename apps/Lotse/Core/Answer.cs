@@ -79,7 +79,7 @@ namespace Lotse.Core
             });
             var response = http.Send(request);
             if (response.Status == 400 || response.Status == 403 || response.Status == 404 || response.Status == 429)
-                try { ChatService.Check(response, ChatService.All.First(s => s.Id == "gemini")); }
+                try { ChatService.Check(response, true); }
                 catch (IOException e) { throw new RefusedException(e.Message); }
             ChatService.Check(response);
             if (error != null) throw new IOException("Gemini: " + error);

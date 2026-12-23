@@ -12,7 +12,7 @@ Ein Browser für Windows Phone 8.1. Er zeigt Seiten mit der eingebauten Internet
 | `Web/language.js` | Ersatz für `Proxy`, neue reguläre Ausdrücke und Selektoren |
 | `Web/shim.js` | Ergänzt fehlende Browserfunktionen wie `fetch`, Module und `history` |
 | `Core/Engine.cs` | Beantwortet jede Anfrage der Seite. Die Engine geht nie selbst ins Netz, außer in der Darstellung „Original“ |
-| `Core/Chat.cs`, `App/ChatView.cs` | KI-Chat mit Claude, ChatGPT, Gemini und Mistral über deren API, dazu Aufträge an Claude Code |
+| `Core/Chat.cs`, `App/ChatView.cs` | KI-Chat mit Gemini über dessen API, dazu Aufträge an Claude Code |
 | `App/SearchView.cs`, `Core/Suggest.cs`, `Core/Answer.cs` | Das Suchfeld der Suchtaste mit Vorschlägen von Google und KI-Antworten |
 | `App/` | Die eigentliche App: Tabs, Menü, Downloads, Dateien, Diagnose |
 | `Core/Search.cs` | Suchmaschinen, Ausweg bei einer Bot-Prüfung von Google und Start über die Suchtaste (`lotse:suche?q=…`) |
@@ -20,7 +20,7 @@ Ein Browser für Windows Phone 8.1. Er zeigt Seiten mit der eingebauten Internet
 
 ## KI-Chat
 
-Die Webseiten der KI-Anbieter prüfen, ob der Browser aktuell ist. claude.ai lässt die alte Engine deshalb nicht hinein. Der eingebaute Chat braucht stattdessen einen API-Schlüssel des Anbieters. Bei Gemini gibt es ihn kostenlos mit einer Tagesgrenze, Google darf die Texte daraus dann zum Verbessern seiner Produkte nutzen. Bei den anderen wird die Nutzung getrennt von einem Abo abgerechnet. Schlüssel liegen im Tresor des Handys.
+Die Webseiten der KI-Anbieter prüfen, ob der Browser aktuell ist. claude.ai lässt die alte Engine deshalb nicht hinein. Der eingebaute Chat nutzt stattdessen die API von Gemini. Den Schlüssel dafür gibt es kostenlos mit einer Tagesgrenze, Google darf die Texte dann zum Verbessern seiner Produkte nutzen. Der Schlüssel liegt im Tresor des Handys. Andere Anbieter sind nicht eingebaut, weil ihre API Geld kostet.
 
 „Auftrag an Claude“ startet eine geplante Aufgabe von Claude Code über ihren [API-Auslöser](https://code.claude.com/docs/en/routines). Ihr gespeicherter Auftrag muss sagen, dass sie die Anweisung im Block `routine-fire-payload` ausführen soll. Die Funktion ist bei Anthropic noch eine Vorschau.
 

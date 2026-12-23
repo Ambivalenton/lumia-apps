@@ -369,27 +369,20 @@ static class Program
         {
             asked = head;
             string path = head.Split(' ')[1];
-            if (path == "/models?limit=100") return Page("{\"data\":[{\"id\":\"claude-x\"},{\"id\":\"embed-y\"}]}");
-            if (path == "/free/models") return Page("{\"data\":[{\"id\":\"models/new-x\"},{\"id\":\"models/new-y\"}]}");
+            if (path == "/free/models") return Page("{\"data\":[{\"id\":\"models/pro-x\"},{\"id\":\"models/flash-y\"},{\"id\":\"models/embed-z\"}]}");
             if (head.Contains("bad")) return Reply("HTTP/1.1 401 No\r\nConnection: close\r\n\r\n", Encoding.UTF8.GetBytes("{\"error\":{\"message\":\"invalid x-api-key\"}}"));
-            string events = path == "/messages"
-                ? "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"m\"}}\n\nevent: ping\ndata: {\"type\": \"ping\"}\n\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"hm\"}}\n\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"Grü\\u00df \"}}\n\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"dich\"}}\n\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}\n\n"
-                : "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"Hallo\"}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n";
+            string events = "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"Gr\u00fc\\u00df \"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"dich\"}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n";
             return Reply("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n", Encoding.UTF8.GetBytes(events));
         });
         var http = new Engine(Platform(), new RootStore()).Http;
         var talk = new List<ChatMessage> { new ChatMessage { FromUser = true, Text = "Hi \"du\"" } };
-        var claude = new ChatService { Name = "Claude", Anthropic = true, Root = "http://127.0.0.1:" + port };
-        Is("chat claude", claude.Ask(http, "k1", "claude-opus-5-6", talk, p => sent += p + "|", null), "Grüß dich");
-        Is("chat pieces", sent, "Grüß |dich|");
-        Has("chat key", asked, "x-api-key: k1\r\nanthropic-version: 2026-10-21");
-        Is("chat body", JsonValue.Parse(claude.Body("claude-opus-5-6", talk))["messages"][0]["content"].Text, "Hi \"du\"");
-        Is("chat models", string.Join(",", claude.Models(http, "k")), "claude-x");
-        var other = new ChatService { Name = "Andere", Root = "http://127.0.0.1:" + port };
-        Is("chat openai", other.Ask(http, "k2", "g", talk, null, null), "Hallo\n\n[Die Antwort war zu lang und ist hier abgeschnitten.]");
+        var gemini = new ChatService { Root = "http://127.0.0.1:" + port };
+        Is("chat body", JsonValue.Parse(gemini.Body("g", talk))["messages"][1]["content"].Text, "Hi \"du\"");
+        Is("chat answer", gemini.Ask(http, "k2", "g", talk, p => sent += p + "|", null), "Grüß dich\n\n[Die Antwort war zu lang und ist hier abgeschnitten.]");
+        Is("chat pieces", sent, "Grüß |dich|\n\n[Die Antwort war zu lang und ist hier abgeschnitten.]|");
         Has("chat bearer", asked, "Authorization: Bearer k2");
-        Is("chat free models first", string.Join(",", new ChatService { Name = "G", Prefer = "y", Root = "http://127.0.0.1:" + port + "/free" }.Models(http, "k")), "new-y,new-x");
-        try { other.Ask(http, "bad", "g", talk, null, null); Is("chat error", "none", "error"); }
+        Is("chat free models first", string.Join(",", new ChatService { Root = "http://127.0.0.1:" + port + "/free" }.Models(http, "k")), "flash-y,pro-x");
+        try { gemini.Ask(http, "bad", "g", talk, null, null); Is("chat error", "none", "error"); }
         catch (IOException e) { Is("chat error", e.Message, "Der Schlüssel wird nicht angenommen. invalid x-api-key"); }
         try { ChatService.Fire(http, "https://evil.example/", "t", "x"); Is("order address", "sent", "refused"); }
         catch (IOException) { passed++; }

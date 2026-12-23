@@ -11,16 +11,22 @@ using Windows.UI.Xaml.Input;
 
 namespace Lotse
 {
-    /// <summary>The built-in AI chat, and orders to Claude Code.</summary>
+    /// <summary>The built-in chat with Gemini, and orders to Claude Code.</summary>
     class ChatView
     {
         readonly Browser browser;
-        ChatService service;
-        // Kept while the app runs, one conversation per service.
-        readonly Dictionary<string, List<ChatMessage>> talks = new Dictionary<string, List<ChatMessage>>();
+        readonly ChatService service = new ChatService();
+        readonly List<ChatMessage> talk = new List<ChatMessage>(); // kept while the app runs
         bool busy, stop;
 
-        public ChatView(Browser browser) { this.browser = browser; service = ChatService.All.FirstOrDefault(s => s.Id == browser.Store.Get("chat", "gemini")) ?? ChatService.All[0]; }
+        public ChatView(Browser browser)
+        {
+            this.browser = browser;
+            // Up to 1.0.46 Lotse offered these too. Their keys can no longer be seen or deleted by the user.
+            if (browser.Store.On("old-keys-removed", false)) return;
+            foreach (var id in new[] { "claude", "openai", "mistral" }) SetKey(id, null);
+            browser.Store.Set("old-keys-removed", true);
+        }
 
         // ---- keys, kept in the safe of the phone ----
 
@@ -37,24 +43,18 @@ namespace Lotse
             if (!string.IsNullOrWhiteSpace(value)) vault.Add(new PasswordCredential("Lotse", id, value.Trim()));
         }
 
-        List<ChatMessage> Talk { get { List<ChatMessage> t; if (!talks.TryGetValue(service.Id, out t)) talks[service.Id] = t = new List<ChatMessage>(); return t; } }
-        string Model { get { return browser.Store.Get("model-" + service.Id, service.DefaultModel); } }
+        string Model { get { return browser.Store.Get("model-gemini", ChatService.DefaultModel); } }
 
-        public void Open(string id)
-        {
-            service = ChatService.All.First(s => s.Id == id);
-            browser.Store.Set("chat", id);
-            browser.Push(Show);
-        }
+        public void Open() { browser.Push(Show); }
 
         void Show()
         {
-            if (Key(service.Id) == null) { Setup(); return; }
-            var s = browser.NewScreen(service.Name);
-            s.Children.Add(Ui.Row(Model ?? "Modell wählen", "Modell, Schlüssel und neues Gespräch", () => browser.Push(Settings)));
+            if (Key("gemini") == null) { Setup(); return; }
+            var s = browser.NewScreen(ChatService.Name);
+            s.Children.Add(Ui.Row(Model, "Modell, Schlüssel und neues Gespräch", () => browser.Push(Settings)));
             var list = new StackPanel();
             s.Children.Add(list);
-            foreach (var m in Talk) list.Children.Add(Bubble(m.Text, m.FromUser));
+            foreach (var m in talk) list.Children.Add(Bubble(m.Text, m.FromUser));
             var box = Box("Nachricht", true);
             s.Children.Add(box);
             var label = Ui.Text(busy ? "Abbrechen" : "Senden");
@@ -63,7 +63,6 @@ namespace Lotse
                 if (busy) { stop = true; return; }
                 string text = box.Text.Trim();
                 if (text == "") return;
-                if (Model == null) { browser.Push(Settings); return; }
                 box.Text = "";
                 await Send(text, list, label, box);
             }, Ui.Accent));
@@ -71,9 +70,7 @@ namespace Lotse
 
         async Task Send(string text, StackPanel list, TextBlock label, TextBox box)
         {
-            var talk = Talk;
-            var current = service;
-            string model = Model, key = Key(current.Id);
+            string model = Model, key = Key("gemini");
             var question = new ChatMessage { FromUser = true, Text = text };
             talk.Add(question);
             list.Children.Add(Bubble(text, true));
@@ -88,7 +85,7 @@ namespace Lotse
             var messages = talk.ToList();
             try
             {
-                string answer = await Background.Run(() => current.Ask(browser.Engine.Http, key, model, messages, part =>
+                string answer = await Background.Run(() => service.Ask(browser.Engine.Http, key, model, messages, part =>
                 {
                     sofar.Append(part);
                     if ((DateTime.UtcNow - shown).TotalMilliseconds < 250) return; // laying out text is slow on the phone
@@ -127,32 +124,31 @@ namespace Lotse
 
         void Setup()
         {
-            var s = browser.NewScreen(service.Name);
-            s.Children.Add(Ui.Text("Der Chat nutzt die Programmierschnittstelle von " + service.Name + ". Dafür brauchst du einen API-Schlüssel von " + service.KeyPage + ". Den legst du am besten auf einem anderen Gerät an. " + (service.Note ?? "Die Nutzung rechnet der Anbieter getrennt von einem Abo ab."), 16));
+            var s = browser.NewScreen(ChatService.Name);
+            s.Children.Add(Ui.Text("Der Chat nutzt die Programmierschnittstelle von " + ChatService.Name + ". Dafür brauchst du einen API-Schlüssel von " + ChatService.KeyPage + ". Den legst du am besten auf einem anderen Gerät an. " + "Er ist kostenlos: Melde dich dort mit deinem Google-Konto an und leg einen Schlüssel an, ohne eine Abrechnung einzurichten. Dann gilt das kostenlose Kontingent mit einer Obergrenze pro Tag. Google darf Fragen und Antworten daraus zum Verbessern seiner Produkte nutzen, schreib also nichts Vertrauliches.", 16));
             var box = Box("API-Schlüssel", false);
             s.Children.Add(box);
-            s.Children.Add(Ui.Tap(Ui.Text("Speichern"), () => { if (box.Text.Trim() == "") return; SetKey(service.Id, box.Text); Show(); }, Ui.Accent));
-            s.Children.Add(Ui.Text("Der Schlüssel bleibt im Tresor dieses Handys und geht nur an " + service.Name + "." + (service.Note == null ? " Setz beim Anbieter ein Ausgabenlimit." : ""), 14, Ui.Dim));
+            s.Children.Add(Ui.Tap(Ui.Text("Speichern"), () => { if (box.Text.Trim() == "") return; SetKey("gemini", box.Text); Show(); }, Ui.Accent));
+            s.Children.Add(Ui.Text("Der Schlüssel bleibt im Tresor dieses Handys und geht nur an " + ChatService.Name + ".", 14, Ui.Dim));
         }
 
         async void Settings()
         {
-            var s = browser.NewScreen(service.Name);
-            s.Children.Add(Ui.Row("Neues Gespräch", null, () => { if (!busy) Talk.Clear(); browser.Pop(); }));
-            s.Children.Add(Ui.Row("Schlüssel löschen", null, () => { SetKey(service.Id, null); browser.Pop(); }));
+            var s = browser.NewScreen(ChatService.Name);
+            s.Children.Add(Ui.Row("Neues Gespräch", null, () => { if (!busy) talk.Clear(); browser.Pop(); }));
+            s.Children.Add(Ui.Row("Schlüssel löschen", null, () => { SetKey("gemini", null); browser.Pop(); }));
             s.Children.Add(Ui.Heading("Modell"));
             var wait = Ui.Text("Lade die Liste …", 15, Ui.Dim);
             s.Children.Add(wait);
-            var current = service;
-            string key = Key(current.Id);
+            string key = Key("gemini");
             try
             {
-                var models = await Background.Run(() => current.Models(browser.Engine.Http, key));
-                wait.Text = current.Prefer == null ? "Größere Modelle kosten mehr." : "Oben stehen die Modelle mit \u201E" + current.Prefer + "\u201C im Namen. Sie gehören meist zum kostenlosen Kontingent.";
+                var models = await Background.Run(() => service.Models(browser.Engine.Http, key));
+                wait.Text = "Oben stehen die Modelle mit \u201E" + ChatService.Prefer + "\u201C im Namen. Sie gehören meist zum kostenlosen Kontingent.";
                 foreach (var id in models)
                 {
                     string m = id;
-                    s.Children.Add(Ui.Row((m == Model ? "\u25CF  " : "") + m, null, () => { browser.Store.Set("model-" + current.Id, m); browser.Pop(); }));
+                    s.Children.Add(Ui.Row((m == Model ? "\u25CF  " : "") + m, null, () => { browser.Store.Set("model-gemini", m); browser.Pop(); }));
                 }
             }
             catch (Exception e) { wait.Text = e.GetBaseException().Message; }

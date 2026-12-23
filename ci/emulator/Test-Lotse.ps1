@@ -69,12 +69,17 @@ foreach ($app in $Apps) {
     Invoke-Limited $deploy "/installlaunch `"$($app.Split('=')[1])`" /targetdevice:1" 300
     Start-Sleep 50
     Save-Desktop "$name-start"
+    Touch-Phone 412 290 # Gemini
+    Start-Sleep 5
+    Save-Desktop "$name-gemini"
+    Touch-Phone 391 637 # Back key
+    Start-Sleep 3
     Touch-Phone 600 386 # Wikipedia
     Start-Sleep 40
     Save-Desktop "$name-wikipedia"
     Touch-Phone 373 124 # home
     Start-Sleep 3
-    Touch-Phone 412 460 # Tagesschau
+    Touch-Phone 412 445 # Tagesschau
     Start-Sleep 40
     Save-Desktop "$name-tagesschau"
     Touch-Phone 638 124 # menu

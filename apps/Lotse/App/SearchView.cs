@@ -83,7 +83,7 @@ namespace Lotse
             text = text.Trim();
             if (text == "") return;
             turn++;
-            if (ChatView.Key("gemini") == null) { chat.Open("gemini"); return; } // explains how to get one
+            if (ChatView.Key("gemini") == null) { chat.Open(); return; } // explains how to get one
             browser.Store.Searched(text);
             asked = null;
             browser.Push(() => ShowAnswer(text));
