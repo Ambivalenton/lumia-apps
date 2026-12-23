@@ -1,5 +1,6 @@
 # Builds the Lotse browser as .appx into dist/. Needs the SDK from Install-WpSdk.ps1 and Node.
-param([int]$BuildNumber = 0)
+# The phone needs arm, its emulator x86.
+param([int]$BuildNumber = 0, [ValidateSet('arm', 'x86')][string]$Platform = 'arm')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $lotse = "$root\apps\Lotse"
@@ -33,7 +34,7 @@ New-Item -ItemType Directory $app | Out-Null
 $references = Get-ChildItem "$pf\Reference Assemblies\Microsoft\Framework\WindowsPhoneApp\v8.1\*.dll"
 $winmd = Get-ChildItem "$pf\Windows Phone Kits\8.1" -Recurse -Filter Windows.winmd | Select-Object -First 1
 if ($references.Count -lt 50 -or -not $winmd) { throw 'Windows Phone 8.1 reference files not found' }
-$arguments = @('/noconfig', '/nostdlib+', '/target:appcontainerexe', '/platform:arm', '/optimize+', '/debug:pdbonly', '/langversion:6',
+$arguments = @('/noconfig', '/nostdlib+', '/target:appcontainerexe', "/platform:$Platform", '/optimize+', '/debug:pdbonly', '/langversion:6',
     '/utf8output', '/nologo', '/highentropyva+', '/subsystemversion:6.02', '/define:NETFX_CORE,WINDOWS_PHONE_APP', '/nowarn:1701,1702,2008,4014',
     '/main:Lotse.App', "/out:$app\Lotse.exe", "/reference:$($winmd.FullName)", "/reference:$out\lib\BouncyCastle.Crypto.dll")
 $arguments += $references | ForEach-Object { "/reference:$($_.FullName)" }
@@ -46,6 +47,7 @@ Copy-Item "$out\lib\BouncyCastle.Crypto.dll" $app
 Move-Item "$app\Lotse.pdb" "$out\Lotse.pdb" -Force
 [xml]$xml = Get-Content "$lotse\App\AppxManifest.xml" -Encoding UTF8
 $xml.Package.Identity.SetAttribute('Version', "1.0.$BuildNumber.0") # the phone only updates to a higher one
+$xml.Package.Identity.SetAttribute('ProcessorArchitecture', $Platform)
 $xml.Save("$app\AppxManifest.xml")
 
 $tools = Get-ChildItem "$pf\Windows Kits\10\bin\*\x86\makepri.exe" |

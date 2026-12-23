@@ -1,20 +1,24 @@
 name: Emulator
+
 on:
   push:
     branches: ["claude/project-thread-m7qk9m"]
     paths: [".github/workflows/emulator.yml", "ci/emulator/**"]
+
 permissions:
   contents: read
+
 concurrency:
   group: emulator-${{ github.ref }}
   cancel-in-progress: true
+
 jobs:
   emulator:
     runs-on: windows-2022
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: cache
         with:
           path: emulator
@@ -22,8 +26,26 @@ jobs:
       - if: steps.cache.outputs.cache-hit != 'true'
         shell: powershell
         run: ./ci/emulator/Get-Emulator.ps1 -Destination "$pwd\emulator"
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: emulator
+          key: wp81-emulator-${{ hashFiles('ci/emulator/Get-Emulator.ps1') }}
+      - uses: actions/cache@v4
+        id: sdk
+        with:
+          path: ${{ runner.temp }}/wpsdk
+          key: wpsdk-${{ hashFiles('ci/Get-WpSdk.ps1') }}
+      - if: steps.sdk.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./ci/Get-WpSdk.ps1 -Destination "$env:RUNNER_TEMP/wpsdk"
+      - shell: pwsh
+        run: ./ci/Install-WpSdk.ps1 -Source "$env:RUNNER_TEMP/wpsdk"
       - shell: powershell
         run: ./ci/emulator/Install-Emulator.ps1 -Packages "$pwd\emulator"
-      - name: Look
+      - shell: pwsh
+        run: ./ci/Build-Lotse.ps1 -BuildNumber ${{ github.run_number }} -Platform x86
+      - name: Run Lotse
         shell: powershell
-        run: ./ci/emulator/Look.ps1
+        timeout-minutes: 14
+        run: ./ci/emulator/Test-Lotse.ps1
