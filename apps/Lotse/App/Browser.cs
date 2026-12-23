@@ -50,6 +50,7 @@ namespace Lotse
         readonly List<Action> screens = new List<Action>(); // for the Back key: how to show the previous screen
         readonly HashSet<string> probed = new HashSet<string>();
         bool typing;
+        int probes;
         Action offer;
 
         SearchEngine Searcher { get { return SearchEngine.For(Store.Get("search", "ddg")); } }
@@ -164,34 +165,47 @@ namespace Lotse
                 Device.Log("Adblocker: " + Engine.Ads.RuleCount + " Regeln");
                 return 0;
             });
-            await ChooseTransport(Store.Get("transport", "auto"));
+            await ChooseTransport();
         }
 
-        /// <summary>Tries both ways to answer page requests, unless one is already known to work.</summary>
-        public async Task ChooseTransport(string wanted)
+        /// <summary>
+        /// Chooses how pages reach the view. On a Lumia 1020 "stream" passed the test at the first start, but pages stayed
+        /// blank and later tests got no answer, while "loopback" answered. So loopback comes first.
+        /// </summary>
+        public async Task ChooseTransport()
         {
-            Transport = stream;
-            try { await loopback.Start(); } catch (Exception e) { Device.Log("Lokaler Server: " + e.Message); if (wanted == "loopback") wanted = "auto"; }
-            if (wanted == "stream") return;
-            if (wanted == "loopback") { Transport = loopback; return; }
-            foreach (var way in new ITransport[] { stream, loopback })
-                if (await Probe(way)) { Transport = way; Store.Set("transport", way.Name); Device.Log("Verbindungsart: " + way.Name); return; }
+            Transport = loopback;
+            try { await loopback.Start(); } catch (Exception e) { Device.Log("Lokaler Server: " + e.Message); }
+            foreach (var way in new ITransport[] { loopback, loopback, stream })
+                if (await Probe(way)) { Transport = way; Device.Log("Verbindungsart: " + way.Name); return; }
             Device.Log("Keine Verbindungsart hat geantwortet.");
             Status("Selbsttest fehlgeschlagen. Bitte Menü > Diagnose öffnen und das Ergebnis schicken.");
         }
 
+        /// <summary>A page did not reach the view: starts the server again or takes the other way. False: nothing left to try.</summary>
+        public async Task<bool> Repair(int attempt)
+        {
+            if (attempt > 1) return false;
+            if (attempt == 1) Transport = Transport == loopback ? (ITransport)stream : loopback;
+            if (Transport == loopback) try { await loopback.Start(); } catch (Exception e) { Device.Log("Lokaler Server: " + e.Message); }
+            Device.Log("Neuer Versuch über " + Transport.Name);
+            return true;
+        }
+
         public async Task<bool> Probe(ITransport way)
         {
-            lock (probed) probed.Remove(way.Name);
+            // A new name each time, because the view keeps answers.
+            string name = way.Name + ++probes;
             var view = new WebView { Width = 1, Height = 1, Opacity = 0, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
             Views.Children.Add(view);
             try
             {
-                way.Navigate(view, "/a/" + way.Name + "/probe.html");
-                for (int i = 0; i < 40; i++)
+                way.Navigate(view, "/a/" + name + "/probe.html");
+                // The phone is busy with the filter lists while the app starts.
+                for (int i = 0; i < 80; i++)
                 {
                     await Task.Delay(100);
-                    lock (probed) if (probed.Contains(way.Name)) return true;
+                    lock (probed) if (probed.Contains(name)) return true;
                 }
             }
             catch (Exception e) { Device.Log("Test " + way.Name + ": " + e.Message); }
@@ -541,7 +555,7 @@ namespace Lotse
             var report = new StringBuilder("Lotse " + Version + "\nBildschirm " + Math.Round(Engine.ViewportWidth) + "x" + Math.Round(Engine.ViewportHeight) + ", Speicher " + Windows.System.MemoryManager.AppMemoryUsage / 1048576 + " von " + Windows.System.MemoryManager.AppMemoryUsageLimit / 1048576 + " MB\n");
             Action<string> add = line => { report.Append(line).Append('\n'); text.Text = report.ToString(); };
             add("Verbindungsart: " + (Transport == null ? "keine" : Transport.Name));
-            foreach (var way in new ITransport[] { stream, loopback }) add("  " + way.Name + ": " + (await Probe(way) ? "ok" : "keine Antwort"));
+            foreach (var way in new ITransport[] { loopback, stream }) add("  " + way.Name + ": " + (await Probe(way) ? "ok" : "keine Antwort"));
             var watch = System.Diagnostics.Stopwatch.StartNew();
             string compiled = await Work.Run(() => Engine.Translate("const f = async ({a, ...b}) => `${a?.c ?? b.d}`;", false));
             add("Übersetzer: " + (compiled.Contains("=>") ? "nicht übersetzt" : "ok") + " in " + watch.ElapsedMilliseconds + " ms");
@@ -556,7 +570,7 @@ namespace Lotse
                 }) + " in " + watch.ElapsedMilliseconds + " ms");
             }
             add("Adblocker: " + Engine.Ads.RuleCount + " Regeln");
-            s.Children.Add(Ui.Row("Verbindungsart neu bestimmen", null, async () => { Store.Set("transport", "auto"); await ChooseTransport("auto"); ShowDiagnosis(); }));
+            s.Children.Add(Ui.Row("Verbindungsart neu bestimmen", null, async () => { await ChooseTransport(); ShowDiagnosis(); }));
             s.Children.Add(Ui.Row("Als Datei speichern", "Landet in den Downloads von Lotse", async () => { await Downloads.SaveText("Lotse-Diagnose.txt", report + "\n" + Device.LogText()); Status("Gespeichert in Downloads."); }));
             s.Children.Add(Ui.Heading("Protokoll"));
             string log = Device.LogText();

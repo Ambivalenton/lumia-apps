@@ -36,6 +36,7 @@ namespace Lotse.Core
         public readonly HttpClient Http;
         public readonly AdBlock Ads = new AdBlock();
         public readonly DiskStore Scripts;
+        readonly DiskStore Storage;
         /// <summary>What translating scripts has cost so far.</summary>
         public int Translated, NotTranslated;
         public long TranslationTime;
@@ -61,6 +62,7 @@ namespace Lotse.Core
             Platform = platform;
             Http = new HttpClient(platform, new Tls(roots, platform));
             Scripts = new DiskStore(platform, "j_", 64L * 1024 * 1024);
+            Storage = new DiskStore(platform, "s_", 64L * 1024 * 1024);
         }
 
         public bool IsAllowed(string url) { lock (Allowed) return Allowed.Contains(Urls.Site(Urls.Host(url))); }
@@ -211,7 +213,7 @@ namespace Lotse.Core
             if (page == null || p.Length < 3) return null;
             switch (p[1])
             {
-                case "d": return p[2] == "index.html" ? LocalResponse.Text(page.Html, "text/html") : null;
+                case "d": page.Delivered = true; return p[2] == "index.html" ? LocalResponse.Text(page.Html, "text/html") : null;
                 case "c": return LocalResponse.Text(page.Style(page.Unmap(p[2])), "text/css");
                 case "n": return LocalResponse.Text(page.InlineStyle(int.Parse(p[2])), "text/css");
                 case "j":
@@ -334,13 +336,15 @@ namespace Lotse.Core
 
         internal string ReadStorage(string url)
         {
-            var data = Platform.ReadFile("s_" + DiskStore.Hash(Urls.Origin(url)));
+            var data = Storage.Get(DiskStore.Hash(Urls.Origin(url)));
             return data == null ? "{}" : Encoding.UTF8.GetString(data, 0, data.Length);
         }
 
         internal void WriteStorage(string url, string json)
         {
-            if (json.Length < 2500000) Platform.WriteFile("s_" + DiskStore.Hash(Urls.Origin(url)), Encoding.UTF8.GetBytes(json));
+            if (json.Length >= 2500000) return;
+            Storage.Put(DiskStore.Hash(Urls.Origin(url)), Encoding.UTF8.GetBytes(json));
+            Storage.Save(); // unlike a cache this cannot be loaded again
         }
 
         internal void RaiseNavigation(Page page, string url, byte[] body, string type) { var h = NavigationRequested; if (h != null) h(page, url, body, type); }

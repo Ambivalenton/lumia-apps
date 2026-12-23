@@ -29,6 +29,8 @@ namespace Lotse.Core
         public string Html { get; internal set; }
         /// <summary>Path below the root of the transport.</summary>
         public string LocalPath { get { return "/" + Id + "/d/index.html"; } }
+        /// <summary>The page view has asked for this document.</summary>
+        public volatile bool Delivered;
         int blocked;
         public int Blocked { get { return blocked + frames.Sum(f => f.Blocked); } }
         internal readonly List<Page> frames = new List<Page>();
