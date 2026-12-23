@@ -15,7 +15,8 @@ namespace Suchtaste
         public const string SystemFolder = @"C:\Windows\System32\SearchMaps\BingConfiguration";
         const string DefaultFolder = @"C:\Data\SharedData\BingConfiguration", OwnName = "Suchtaste", Provider = "Lotse";
         // Names of the values in the Windows registry.
-        const string DefaultProvider = "DefaultProvider", Folder = "BingConfigurationStorageFolder", FolderInUse = "IfConfigurationStorageBaseBuilt";
+        const string DefaultProvider = "DefaultProvider", Folder = "BingConfigurationStorageFolder", FolderInUse = "IfConfigurationStorageBaseBuilt",
+            BuiltFor = "DefaultConfigurationVersion", Update = "UpdateVersion";
         // Copies of the old values. They live next to the provider, so that they outlast this app being uninstalled.
         const string Old = "Alt.", Saved = "Gesichert";
         const string Lotse = "app://5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11/";
@@ -44,7 +45,7 @@ namespace Suchtaste
                 var files = RegionFiles();
                 foreach (var name in files)
                 {
-                    var data = Native.ReadAll(folder + "\\" + name);
+                    var data = Native.ReadAll(InUse(folder) + "\\" + name);
                     if (data == null || !BingOff(data)) return false;
                 }
                 return files.Count > 0;
@@ -73,6 +74,8 @@ namespace Suchtaste
                 add(Native.FolderWriteError(BaseFolder()));
                 if (RegionFiles().Count == 0) add("Für die Region " + region + " gibt es keine Länderdatei.");
                 Prepare();
+                // Without this number, or with a wrong one, Windows ignores the folder. It writes the number when it first builds the folder.
+                if (machine.Read(BuiltFor) == null) add("Windows hat seinen Ordner für Suchdaten noch nicht angelegt (" + BuiltFor + " fehlt). Umstellen hätte so keine Wirkung.");
             }
             catch (Exception e) { add(e.Message); }
             return problems;
@@ -91,6 +94,8 @@ namespace Suchtaste
             line("Länderdateien", () => string.Join(", ", RegionFiles()));
             line(Folder, () => machine.Read(Folder));
             line(FolderInUse, () => machine.Read(FolderInUse));
+            line(BuiltFor, () => machine.Read(BuiltFor));
+            line(Update, () => machine.Read(Update));
             line(DefaultProvider, () => providers.Read(DefaultProvider));
             line("AppUri", () => own.Read("AppUri"));
             line("Sicherung", () => HasBackup ? "ja" : "nein");
@@ -115,7 +120,8 @@ namespace Suchtaste
             {
                 Native.CreateFolder(BaseFolder());
                 Native.CreateFolder(folder);
-                foreach (var file in files) Native.WriteAll(folder + "\\" + file.Key, file.Value);
+                Native.CreateFolder(InUse(folder));
+                foreach (var file in files) Native.WriteAll(InUse(folder) + "\\" + file.Key, file.Value);
                 own.Write("DisplayName", Native.Value.Text(Provider));
                 own.Write("AppUri", Native.Value.Text(Lotse + Tasks[task] + "?aktion=suche&q={searchTerms}"));
                 // Used by Windows if Lotse is not installed.
@@ -141,6 +147,11 @@ namespace Suchtaste
             Restore(machine, FolderInUse);
             Restore(machine, Folder);
             // Windows may have stored more region files here since.
+            foreach (var sub in Native.List(folder, "*", true))
+            {
+                foreach (var name in Native.List(folder + "\\" + sub, "*.xml")) Native.DeleteFile(folder + "\\" + sub + "\\" + name);
+                Native.DeleteEmptyFolder(folder + "\\" + sub);
+            }
             foreach (var name in Native.List(folder, "*.xml")) Native.DeleteFile(folder + "\\" + name);
             Native.DeleteEmptyFolder(folder);
             own.DeleteAll(); // last, because it holds the backup
@@ -168,6 +179,13 @@ namespace Suchtaste
             return folder == "" ? DefaultFolder : folder.TrimEnd('\\');
         }
 
+        /// <summary>Where Windows looks inside such a folder: once it has fetched an update, in a subfolder named after that.</summary>
+        static string InUse(string folder)
+        {
+            string update = Text(machine, Update);
+            return update == "" ? folder : folder + "\\" + update;
+        }
+
         /// <summary>All languages of the region, because Windows picks one of them by the display language.</summary>
         List<string> RegionFiles()
         {
@@ -182,7 +200,7 @@ namespace Suchtaste
             var files = new Dictionary<string, byte[]>();
             foreach (var name in RegionFiles())
             {
-                var data = (used ? Native.ReadAll(BaseFolder() + "\\" + name) : null) ?? Native.ReadAll(SystemFolder + "\\" + name);
+                var data = (used ? Native.ReadAll(InUse(BaseFolder()) + "\\" + name) : null) ?? Native.ReadAll(SystemFolder + "\\" + name);
                 files[name] = TurnBingOff(data, name);
             }
             return files;
