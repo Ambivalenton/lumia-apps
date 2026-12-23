@@ -51,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [apps, real]
+        case: [real, noprovider, unreadable, inplace]
         image: ["8.1"]
     runs-on: windows-2022
     timeout-minutes: 50

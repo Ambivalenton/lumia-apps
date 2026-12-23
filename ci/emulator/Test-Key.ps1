@@ -23,10 +23,6 @@ if ($Case -eq 'web') {
 Invoke-Limited $deploy "/installlaunch `"$dist\Lotse.appx`" /targetdevice:1" 400
 Start-Sleep 45
 Save-Desktop "$Case-lotse"
-if ($Case -in 'apps', 'real') {
-    & "$PSScriptRoot\Change-Phone.ps1" -Case $Case
-    Save-Desktop "$Case-changed"
-}
 if ($Case -eq 'real') {
     Invoke-Limited $deploy "/installlaunch `"$dist\Suchtaste.appx`" /targetdevice:1" 200
     Start-Sleep 15
