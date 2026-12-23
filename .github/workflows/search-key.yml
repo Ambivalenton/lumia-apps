@@ -1,0 +1,74 @@
+name: Search key
+
+on:
+  push:
+    branches: ["claude/project-thread-qsnxu2"]
+    paths: [".github/workflows/search-key.yml", "ci/emulator/**", "apps/Suchtaste/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: search-key-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: emulator
+          key: wp81-emulator-${{ hashFiles('ci/emulator/Get-Emulator.ps1') }}
+          lookup-only: true
+      - if: steps.cache.outputs.cache-hit != 'true'
+        shell: powershell
+        run: ./ci/emulator/Get-Emulator.ps1 -Destination "$pwd\emulator"
+      - uses: actions/cache@v4
+        id: sdk
+        with:
+          path: ${{ runner.temp }}/wpsdk
+          key: wpsdk-${{ hashFiles('ci/Get-WpSdk.ps1') }}
+      - if: steps.sdk.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./ci/Get-WpSdk.ps1 -Destination "$env:RUNNER_TEMP/wpsdk"
+      - shell: pwsh
+        run: |
+          ./ci/Install-WpSdk.ps1 -Source "$env:RUNNER_TEMP/wpsdk"
+          ./ci/Build-Lotse.ps1 -BuildNumber 1 -Platform x86
+          ./ci/Build-Suchtaste.ps1 -BuildNumber 1 -Platform x86
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x86
+          path: dist/*.appx
+
+  key:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [control, old, fixed, default, app]
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: emulator
+          key: wp81-emulator-${{ hashFiles('ci/emulator/Get-Emulator.ps1') }}
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: x86
+          path: dist
+      - shell: powershell
+        run: ./ci/emulator/Install-Emulator.ps1 -Packages "$pwd\emulator"
+      - shell: powershell
+        run: ./ci/emulator/Set-Switch.ps1 -Case ${{ matrix.case }}
+      - shell: powershell
+        timeout-minutes: 20
+        run: ./ci/emulator/Test-Key.ps1 -Case ${{ matrix.case }}
