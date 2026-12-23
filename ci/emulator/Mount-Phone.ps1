@@ -7,9 +7,14 @@ Start-Sleep 3
 $system = $null; $data = $null
 # The places differ between Windows Phone 8.1 and its Update 1, the contents tell the partitions apart.
 foreach ($part in Get-Partition -DiskNumber $disk.Number | Where-Object { $_.Size -gt 1GB }) {
-    $path = "C:\image\$($disk.Number)-$($part.PartitionNumber)"
-    New-Item -ItemType Directory -Force $path | Out-Null
-    try { $part | Add-PartitionAccessPath -AccessPath $path } catch { Write-Host "Partition $($part.PartitionNumber): $_"; continue }
+    # Windows remembers where a partition was mounted before, and then gives it no second place.
+    $path = $part.AccessPaths | Where-Object { $_ -match '^[A-Z]:' } | Select-Object -First 1
+    if (-not $path) {
+        $path = "C:\image\$($disk.Number)-$($part.PartitionNumber)-$(Get-Random)"
+        New-Item -ItemType Directory -Force $path | Out-Null
+        try { $part | Add-PartitionAccessPath -AccessPath $path } catch { Write-Host "Partition $($part.PartitionNumber): $_"; continue }
+    }
+    $path = $path.TrimEnd('\')
     if (Test-Path "$path\Windows\System32\SearchMaps") { $system = "$path\Windows\System32"; $user = "$path\Users\Default\NTUSER.DAT" }
     elseif (Test-Path "$path\SharedData") { $data = "$path\SharedData" }
 }
