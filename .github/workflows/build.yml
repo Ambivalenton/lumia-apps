@@ -42,6 +42,10 @@ jobs:
         shell: pwsh
         run: ./ci/Build-Lotse.ps1 -BuildNumber ${{ github.run_number }}
 
+      - name: Test and build Suchtaste
+        shell: pwsh
+        run: ./ci/Build-Suchtaste.ps1 -BuildNumber ${{ github.run_number }}
+
       - uses: actions/upload-artifact@v4
         with:
           name: xap
