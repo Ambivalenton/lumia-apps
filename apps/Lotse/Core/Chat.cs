@@ -39,7 +39,7 @@ namespace Lotse.Core
             return r;
         }
 
-        static void Header(HttpRequest r, string name, string value) { r.Headers.Add(new KeyValuePair<string, string>(name, value)); }
+        internal static void Header(HttpRequest r, string name, string value) { r.Headers.Add(new KeyValuePair<string, string>(name, value)); }
 
         /// <summary>The models that this key may use, newest first where the service tells.</summary>
         public List<string> Models(HttpClient http, string key)
@@ -127,9 +127,9 @@ namespace Lotse.Core
             return Parse(response.Text())["claude_code_session_url"].Text ?? "";
         }
 
-        static JsonValue Parse(string text) { try { return JsonValue.Parse(text); } catch (FormatException) { throw new IOException("Die Antwort ist unverständlich."); } }
+        internal static JsonValue Parse(string text) { try { return JsonValue.Parse(text); } catch (FormatException) { throw new IOException("Die Antwort ist unverständlich."); } }
 
-        static void Check(HttpResponse response, ChatService service = null)
+        internal static void Check(HttpResponse response, ChatService service = null)
         {
             if (response.Ok) return;
             string message = null;
@@ -138,7 +138,7 @@ namespace Lotse.Core
         }
 
         /// <summary>Splits what is written to it into lines.</summary>
-        class Lines : Stream
+        internal class Lines : Stream
         {
             readonly Action<string> line;
             readonly MemoryStream open = new MemoryStream();

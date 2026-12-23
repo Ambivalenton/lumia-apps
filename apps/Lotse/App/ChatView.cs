@@ -24,7 +24,7 @@ namespace Lotse
 
         // ---- keys, kept in the safe of the phone ----
 
-        static string Key(string id)
+        public static string Key(string id)
         {
             try { var c = new PasswordVault().Retrieve("Lotse", id); c.RetrievePassword(); return c.Password; }
             catch (Exception) { return null; } // the vault reports "not found" as an error

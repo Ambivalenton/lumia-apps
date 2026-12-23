@@ -17,6 +17,6 @@ Die Taste startet fest Microsofts Bing-App. In Regionen ohne Bing reicht diese a
 - `HKLM\SYSTEM\SearchMaps\Configuration`: `BingConfigurationStorageFolder` zeigt auf diesen Ordner, `IfConfigurationStorageBaseBuilt` ist 1.
 - `HKCU\Software\Microsoft\Internet Explorer\SearchProviders`: `DefaultProvider` ist `Lotse`, und der Unterschlüssel `Lotse` enthält die Startadresse und die Sicherung.
 
-Lotse startet dann über `app://<Produkt-ID>/App?aktion=suche&q=...`. Ob das Handy den Seitennamen `App` oder `_default` erwartet, zeigt erst der Test am Gerät. Deshalb gibt es den Knopf „Andere Startform“.
+Lotse öffnet dann sein Suchfeld. Der Start läuft über `app://<Produkt-ID>/App?aktion=suche&q=...`. Ob das Handy den Seitennamen `App` oder `_default` erwartet, zeigt erst der Test am Gerät. Deshalb gibt es den Knopf „Andere Startform“.
 
 `Test/Test.cs` läuft bei jedem Build auf dem Windows-Rechner von GitHub gegen echte Registry und Dateien: umstellen, zurücksetzen, abgebrochenes Umstellen und fehlende Rechte.

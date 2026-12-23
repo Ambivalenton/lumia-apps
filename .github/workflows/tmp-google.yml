@@ -1,0 +1,14 @@
+name: tmp google
+on: {push: {branches: ["claude/project-thread-qsnxu2"], paths: [".github/workflows/tmp-google.yml"]}}
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          C="Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Mobile Safari/537.36"
+          I="Mozilla/5.0 (Mobile; Windows Phone 8.1; Android 4.0; ARM; Trident/7.0; Touch; rv:11.0; IEMobile/11.0; NOKIA; Lumia 1020) like iPhone OS 7_0_3 Mac OS X AppleWebKit/537 (KHTML, like Gecko) Mobile Safari/537"
+          curl -sS -A "$C" 'https://www.google.com/complete/search?client=firefox&hl=de&ie=utf-8&oe=utf-8&q=m%C3%BCnch' -D - ; echo
+          curl -sS -A "$C" 'https://duckduckgo.com/ac/?type=list&kl=de-de&q=m%C3%BCnch'; echo
+          for a in "$C" "$I" "Lotse/1.0" "Nokia6230/2.0 Profile/MIDP-2.0"; do for u in 'search?q=windows+phone&hl=de' 'search?q=windows+phone&hl=de&udm=50' 'search?q=windows+phone&hl=de&gbv=1'; do
+          curl -sSL -A "$a" "https://www.google.de/$u" -o o.html -w "%{http_code} %{size_download} %{url_effective}\n"; python3 -c "
+          import re;t=open('o.html',errors='replace').read();print(re.sub(r'\s+',' ',re.sub(r'<(script|style).*?</\1>|<[^>]+>',' ',t,flags=re.S))[:300])"; sleep 2; done; done

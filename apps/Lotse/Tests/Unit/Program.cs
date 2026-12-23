@@ -29,7 +29,7 @@ static class Program
     static int Main(string[] args)
     {
         root = args[0]; // apps/Lotse
-        Addresses(); Css(); HtmlParts(); Cookies(); Ads(); Lite(); Pictures(); Http(); Pages(); InlineStyles(); Fonts(); Chats(); Scripts();
+        Addresses(); Css(); HtmlParts(); Cookies(); Ads(); Lite(); Pictures(); Http(); Pages(); InlineStyles(); Fonts(); Chats(); Searches(); Scripts();
         if (args.Contains("live")) Live();
         Console.WriteLine(passed + " passed, " + failed + " failed");
         return failed == 0 ? 0 : 1;
@@ -395,6 +395,47 @@ static class Program
         catch (IOException) { passed++; }
         foreach (var bad in new[] { "", "{", "[1,]", "{\"a\" 1}", "\"x", "\"\\u12\"", "1 2" }) try { JsonValue.Parse(bad); Is("bad JSON " + bad, "accepted", "refused"); } catch (FormatException) { passed++; }
     }
+
+    static void Searches()
+    {
+        string log = "", body;
+        int port = Serve(head =>
+        {
+            string path = head.Split(' ')[1];
+            log += path.Split('?')[0] + " ";
+            if (path.StartsWith("/down")) return Reply("HTTP/1.1 503 No\r\nConnection: close\r\n\r\n", new byte[0]);
+            if (path.StartsWith("/words")) return Page("[\"" + path.Split('=')[1] + "\",[\"lumia 1020\",\"Lumia\",\"lumia \\u00e4\",\"lumia 1020\"],[],{\"x\":1}]");
+            if (path.Contains("gemini-3.8") && !head.Contains("key: free")) return Reply("HTTP/1.1 429 No\r\nConnection: close\r\n\r\n", Encoding.UTF8.GetBytes("{\"error\":{\"message\":\"quota\"}}"));
+            if (head.Contains("key: bad")) return Reply("HTTP/1.1 400 No\r\nConnection: close\r\n\r\n", Encoding.UTF8.GetBytes("{\"error\":{\"message\":\"API key not valid\"}}"));
+            if (head.Contains("key: free") && ++calls <= 3) return Reply("HTTP/1.1 429 No\r\nConnection: close\r\n\r\n", Encoding.UTF8.GetBytes("{\"error\":{\"message\":\"quota\"}}"));
+            string ground = head.Contains("key: free") ? "" : ",\"groundingMetadata\":{\"webSearchQueries\":[\"q\"],\"searchEntryPoint\":{\"renderedContent\":\"<a>x</a>\"},\"groundingChunks\":[{\"web\":{\"uri\":\"https://e.org/1\",\"title\":\"e.org\"}},{\"web\":{\"uri\":\"https://e.org/1\"}},{\"web\":{\"uri\":\"javascript:x\"}}]}";
+            return Reply("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n", Encoding.UTF8.GetBytes(
+                "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"hm\",\"thought\":true},{\"text\":\"41 \"}]}}]}\r\n\r\ndata: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Megapixel\"}]},\"finishReason\":\"STOP\"" + ground + "}]}\r\n\r\n"));
+        });
+        string root = "http://127.0.0.1:" + port;
+        var http = new Engine(Platform(), new RootStore()).Http;
+        Is("suggestions", string.Join("|", Suggest.For(http, "lumia", () => false, new[] { root + "/down?q=", root + "/words?q=" })), "lumia 1020|lumia ä");
+        Is("no suggestions", Suggest.For(http, "lumia", () => false, new[] { root + "/down?q=" }).Count, 0);
+        log = "";
+        string model = null, sofar = "";
+        var a = Answer.Ask(http, "paid", "Wie viel?", null, m => model = m, t => sofar += t + "|", root + "/");
+        Is("answer", a.Text + a.Searched + model, "41 MegapixelTruegemini-2.5-flash");
+        Is("answer pieces", sofar, "41 |41 Megapixel|");
+        Is("answer sources", string.Join(",", a.Sources.Select(s => s.Title + " " + s.Url)) + a.SearchLinks, "e.org https://e.org/1<a>x</a>");
+        Is("answer order", log, "/gemini-3.8-flash:streamGenerateContent /gemini-2.5-flash:streamGenerateContent ");
+        log = "";
+        Answer.Ask(http, "paid", "x", model, m => { }, t => { }, root + "/");
+        Is("answer known model first", log, "/gemini-2.5-flash:streamGenerateContent ");
+        model = null;
+        a = Answer.Ask(http, "free", "x", null, m => model = m, t => { }, root + "/");
+        Is("answer from memory", a.Text + a.Searched + model, "41 MegapixelFalse");
+        try { Answer.Ask(http, "bad", "x", "gemini-2.5-flash", m => { }, t => { }, root + "/"); Is("answer error", "none", "error"); }
+        catch (IOException e) { Has("answer error", e.Message, "API key not valid"); }
+        body = Answer.Body("a \"b\"", true);
+        Is("answer body", JsonValue.Parse(body)["contents"][0]["parts"][0]["text"].Text + JsonValue.Parse(body)["tools"].Items.Count + JsonValue.Parse(Answer.Body("x", false))["tools"].Items.Count, "a \"b\"10");
+    }
+
+    static int calls;
 
     static string Id(this Page p) { return p.LocalPath.Split('/')[1]; }
     static string Map(this Page p, string kind, string url) { return "/" + p.Id() + "/" + kind + "/" + Urls.Encode(url) + "/x.js"; }
