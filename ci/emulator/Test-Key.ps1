@@ -30,6 +30,18 @@ Save-Desktop "$Case-tapped"
 Start-Sleep 50
 Save-Desktop "$Case-tapped-later"
 Press-Search 'key-again'
+Touch-Phone 392 637 # back key
+Start-Sleep 6
+Save-Desktop "$Case-back"
+Press-Search 'key-third'
+Touch-Phone 507 636
+Start-Sleep 5
+Touch-Phone 605 165 # Internet Explorer
+Start-Sleep 8
+Save-Desktop "$Case-browser"
+Touch-Phone 376 566 # its open pages
+Start-Sleep 5
+Save-Desktop "$Case-pages"
 Get-VM | ForEach-Object { Write-Host "$($_.Name) $($_.State) $($_.Uptime)"; Restart-VM $_ -Force }
 Start-Sleep 150
 Get-VM | ForEach-Object { Write-Host "$($_.Name) $($_.State) $($_.Uptime)" }
