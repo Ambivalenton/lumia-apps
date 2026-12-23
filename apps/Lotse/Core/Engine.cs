@@ -211,7 +211,7 @@ namespace Lotse.Core
             if (page == null || p.Length < 3) return null;
             switch (p[1])
             {
-                case "d": return p[2] == "index.html" ? LocalResponse.Text(page.Html, "text/html") : null;
+                case "d": page.Delivered = true; return p[2] == "index.html" ? LocalResponse.Text(page.Html, "text/html") : null;
                 case "c": return LocalResponse.Text(page.Style(page.Unmap(p[2])), "text/css");
                 case "n": return LocalResponse.Text(page.InlineStyle(int.Parse(p[2])), "text/css");
                 case "j":

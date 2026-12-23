@@ -26,7 +26,8 @@ namespace Lotse
         public bool Loading { get; private set; }
         public DateTime LastUse = DateTime.Now;
         string wantedScroll;
-        int turn;
+        int turn, attempt;
+        bool awaiting; // a page of ours is on its way into the view
 
         public Tab(Browser browser) { this.browser = browser; }
 
@@ -41,7 +42,7 @@ namespace Lotse
             View = new WebView { Visibility = Visibility.Collapsed };
             View.NavigationStarting += Starting;
             View.FrameNavigationStarting += (s, e) => { if (e.Uri != null && Mode(Url) != "o" && !browser.Transport.IsLocal(e.Uri) && e.Uri.Scheme != "about") e.Cancel = true; };
-            View.DOMContentLoaded += (s, e) => { Loading = false; browser.Changed(this); };
+            View.DOMContentLoaded += (s, e) => { if (Current != null && Current.Page != null && !Current.Page.Delivered) return; Loading = false; browser.Changed(this); };
             View.NavigationCompleted += Completed;
             browser.Views.Children.Add(View);
             if (Current != null) Show(Current);
@@ -92,6 +93,22 @@ namespace Lotse
 
         async void Completed(WebView sender, WebViewNavigationCompletedEventArgs e)
         {
+            var shown = Current;
+            // Also comes for pages that were stopped or replaced meanwhile.
+            bool own = awaiting && View == sender && shown != null && shown.Page != null && (e.Uri == null || e.Uri.AbsolutePath == shown.Page.LocalPath);
+            if (own && !shown.Page.Delivered)
+            {
+                browser.Device.Log("Seite nicht angekommen (" + e.WebErrorStatus + "): " + Urls.Host(shown.Url));
+                if (await browser.Repair(attempt++) && Current == shown && View == sender) { browser.Transport.Navigate(View, shown.Page.LocalPath); return; }
+            }
+            else if (own)
+            {
+                awaiting = false;
+                attempt = 0;
+                browser.Device.Log(browser.Transport.Name + ", " + (e.IsSuccess ? "ok" : e.WebErrorStatus.ToString()) + ", " + Urls.Host(shown.Url) + ", " +
+                    await Eval("document.readyState+' '+window.innerWidth+'x'+window.innerHeight+', Inhalt '+(document.body?document.body.scrollHeight+' hoch, '+document.body.innerText.length+' Zeichen':'fehlt')"));
+                if (Current != shown) return;
+            }
             Loading = false;
             if (Current != null && Mode(Current.Url) == "o" && Current.Page == null && e.IsSuccess) Current.Title = View == null ? Current.Title : View.DocumentTitle;
             browser.Changed(this);
@@ -172,10 +189,12 @@ namespace Lotse
             Loading = true;
             wantedScroll = entry.Scroll;
             browser.Changed(this);
+            entry.Page.Delivered = false;
+            awaiting = true;
             browser.Transport.Navigate(View, entry.Page.LocalPath);
         }
 
-        public void Stop() { turn++; if (View != null) View.Stop(); Loading = false; browser.Changed(this); }
+        public void Stop() { turn++; awaiting = false; if (View != null) View.Stop(); Loading = false; browser.Changed(this); }
 
         /// <summary>False when there is nothing to go back to.</summary>
         public async Task<bool> Back()
