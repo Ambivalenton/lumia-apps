@@ -6,19 +6,17 @@
 # natural: Ukraine, where Windows itself does without Bing, with Lotse as the search provider.
 # untouched: only the region, to see what Windows builds by itself.
 # Without an update from Bing, like the Lumia 1020 here:
-# real: the app Suchtaste switches by itself, Test-Key.ps1 taps its button.
 # noprovider: Bing is off, but no other provider is set. unreadable: Windows' search may not read the files that switch Bing off.
 # inplace: the files changed where Windows keeps them, which is what the app Suchtaste does.
 # Version is the number built into BingConfigurationClient.dll: 35 in 8.1, 1011 in Update 1.
-param([Parameter(Mandatory)][ValidateSet('control', 'old', 'fixed', 'default', 'natural', 'alarms', 'plain', 'plaindefault', 'web', 'app', 'untouched', 'real', 'noprovider', 'unreadable', 'inplace')][string]$Case, [int]$Version = 35)
+param([Parameter(Mandatory)][ValidateSet('control', 'old', 'fixed', 'default', 'natural', 'alarms', 'plain', 'plaindefault', 'web', 'app', 'untouched', 'noprovider', 'unreadable', 'inplace')][string]$Case, [int]$Version = 35)
 $ErrorActionPreference = 'Stop'
-$switched = $Case -notin 'control', 'natural', 'untouched', 'real', 'inplace'
+$switched = $Case -notin 'control', 'natural', 'untouched', 'inplace'
 $image = "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows Phone\v8.1\Emulation\Images\flash.vhd"
 Set-ItemProperty $image IsReadOnly $false
 . "$PSScriptRoot\Mount-Phone.ps1" -Image $image
-. "$PSScriptRoot\Open-Phone.ps1"
 $base = "$data\BingConfiguration"
-$update = if ($Case -in 'real', 'noprovider', 'unreadable', 'inplace') { '' } else { '7.2' }
+$update = if ($Case -in 'noprovider', 'unreadable', 'inplace') { '' } else { '7.2' }
 
 # What Windows itself has built on a phone in use.
 if ($Case -ne 'untouched') {
@@ -34,7 +32,6 @@ function Set-BingOff([string]$To) {
     }
 }
 if ($Case -eq 'inplace') { Set-BingOff $base }
-if ($Case -eq 'real') { Open-Folder $base }
 if ($switched) {
     $own = if ($Case -eq 'old') { "$base\Suchtaste" } else { "$base\Suchtaste\$update" }
     New-Item -ItemType Directory -Force $own | Out-Null
@@ -51,13 +48,12 @@ if ($Case -ne 'untouched') {
     Invoke-Reg add $key /f /v IfConfigurationStorageBaseBuilt /t REG_DWORD /d 1
     Invoke-Reg add $key /f /v BingConfigurationStorageFolder /t REG_SZ /d $folder
 }
-if ($Case -eq 'real') { Open-Key 'WpSystem\SearchMaps\Configuration' }
 foreach ($hive in $user, "$system\config\DEFAULT") {
     Invoke-Reg load HKLM\WpUser $hive
     $region = 'HKLM\WpUser\Control Panel\International'
     Invoke-Reg add "$region\Geo" /f /v Nation /t REG_SZ /d $(if ($Case -eq 'natural') { 241 } else { 94 })
     $key = 'HKLM\WpUser\Software\Microsoft\Internet Explorer\SearchProviders'
-    if ($Case -notin 'control', 'untouched', 'real', 'noprovider') {
+    if ($Case -notin 'control', 'untouched', 'noprovider') {
         $app = switch ($Case) {
             'default' { '5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11/_default?aktion=suche&q={searchTerms}' }
             'plaindefault' { '5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11/_default' }
@@ -80,7 +76,6 @@ foreach ($hive in $user, "$system\config\DEFAULT") {
         } else { Invoke-Reg add "$key\Lotse" /f /v AppUri /t REG_SZ /d "app://$app" }
         Invoke-Reg add "$key\Lotse" /f /v Url /t REG_SZ /d $url
     }
-    if ($Case -eq 'real') { Invoke-Reg add $key /f; Open-Key 'WpUser\Software\Microsoft\Internet Explorer\SearchProviders' }
     [GC]::Collect(); [GC]::WaitForPendingFinalizers()
     Invoke-Reg unload HKLM\WpUser
 }

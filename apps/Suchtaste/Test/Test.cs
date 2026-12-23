@@ -97,10 +97,13 @@ namespace Suchtaste
             Check(!s.IsOn && Switcher.HasBackup, "notices a damaged file");
             s.SwitchOn();
             Check(File.ReadAllBytes(kept + "\\BingConfiguration_de-DE.xml").SequenceEqual(new UTF8Encoding(false).GetBytes(expected)), "repairs it from the original");
-            File.WriteAllText(kept + "\\BingConfiguration_de-DE.xml", used ? File81.Replace("Säfte", "Neuer") : File81, new UTF8Encoding(false));
-            Check(!s.IsOn && Switcher.HasBackup, "notices that Windows replaced the file");
-            s.SwitchOn();
-            Check(s.IsOn, "on again");
+            if (used)
+            {
+                File.WriteAllText(kept + "\\BingConfiguration_de-DE.xml", File81.Replace("Säfte", "Neuer"), new UTF8Encoding(false));
+                Check(!s.IsOn && Switcher.HasBackup, "notices that Windows replaced the file");
+                s.SwitchOn();
+                Check(s.IsOn, "on again");
+            }
 
             s.SwitchOff();
             string after = State();

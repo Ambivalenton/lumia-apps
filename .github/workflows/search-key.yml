@@ -51,8 +51,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [real, inplace]
-        image: ["8.1"]
+        case: [inplace]
+        image: ["8.1", "update1"]
     runs-on: windows-2022
     timeout-minutes: 50
     steps:

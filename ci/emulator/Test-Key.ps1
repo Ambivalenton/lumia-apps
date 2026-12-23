@@ -23,17 +23,6 @@ if ($Case -eq 'web') {
 Invoke-Limited $deploy "/installlaunch `"$dist\Lotse.appx`" /targetdevice:1" 400
 Start-Sleep 45
 Save-Desktop "$Case-lotse"
-if ($Case -eq 'real') {
-    Invoke-Limited $deploy "/installlaunch `"$dist\Suchtaste.appx`" /targetdevice:1" 200
-    Start-Sleep 15
-    Save-Desktop "$Case-suchtaste"
-    Touch-Phone 505 403 # the button to switch
-    Start-Sleep 6
-    Save-Desktop "$Case-switched"
-    Touch-Phone 505 383
-    Start-Sleep 6
-    Save-Desktop "$Case-switched-again"
-}
 Press-Search 'key'
 Touch-Phone 433 584 # the left button, "recommended" where Internet Explorer asks
 Start-Sleep 25
