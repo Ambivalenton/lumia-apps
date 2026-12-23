@@ -75,24 +75,26 @@ namespace Suchtaste
             s.Report();
             Check(!s.IsOn && !Switcher.HasBackup && State() == before, "looking changes nothing");
 
-            s.SwitchOn(0);
-            Check(s.IsOn && Switcher.HasBackup && s.Task == 0, "on");
+            s.SwitchOn();
+            Check(s.IsOn && Switcher.HasBackup, "on");
             using (var key = Registry.LocalMachine.OpenSubKey(Machine))
             {
                 Check((string)key.GetValue("BingConfigurationStorageFolder") == Folder + "\\Suchtaste" && (int)key.GetValue("IfConfigurationStorageBaseBuilt") == 1, "folder set");
                 Check(key.GetValueKind("IfConfigurationStorageBaseBuilt") == RegistryValueKind.DWord, "number stored as number");
             }
             using (var key = Registry.CurrentUser.OpenSubKey(Providers)) Check((string)key.GetValue("DefaultProvider") == "Lotse", "provider set");
-            using (var key = Registry.CurrentUser.OpenSubKey(Providers + "\\Lotse")) Check((string)key.GetValue("AppUri") == "app://5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11/App?aktion=suche&q={searchTerms}", "address set");
+            using (var key = Registry.CurrentUser.OpenSubKey(Providers + "\\Lotse")) Check((string)key.GetValue("Url") == Switcher.Page, "address set");
             string expected = (used ? File81.Replace("Säfte", "Neuer") : File81).Replace("<SearchEnabled type=\"bool\" value=\"true\"", "<SearchEnabled type=\"bool\" value=\"false\"");
             Check(File.ReadAllBytes(own + "\\BingConfiguration_de-DE.xml").SequenceEqual(new UTF8Encoding(false).GetBytes(expected)), "only SearchEnabled changed, newest file used");
             Check(Directory.GetFiles(own).Length == 2, "only files of the region");
 
-            s.SwitchOn(1);
-            Check(s.IsOn && s.Task == 1, "other start page");
+            using (var key = Registry.CurrentUser.OpenSubKey(Providers + "\\Lotse", true)) key.SetValue("AppUri", "app://x/App");
+            Check(!s.IsOn, "notices the address of an earlier version");
+            s.SwitchOn();
+            using (var key = Registry.CurrentUser.OpenSubKey(Providers + "\\Lotse")) Check(s.IsOn && key.GetValue("AppUri") == null, "replaces it");
             File.WriteAllText(own + "\\BingConfiguration_de-DE.xml", File81);
             Check(!s.IsOn && Switcher.HasBackup, "notices that Windows replaced the file");
-            s.SwitchOn(s.Task);
+            s.SwitchOn();
             Check(s.IsOn, "on again");
 
             s.SwitchOff();
@@ -114,7 +116,7 @@ namespace Suchtaste
             File.WriteAllText(Folder + "\\Suchtaste", "x");
             string before = State();
             string message = null;
-            try { new Switcher("DE").SwitchOn(0); } catch (Exception e) { message = e.Message; }
+            try { new Switcher("DE").SwitchOn(); } catch (Exception e) { message = e.Message; }
             Check(message != null && message.Contains("zurückgesetzt"), "failure is reported: " + message);
             Check(State() == before && !Switcher.HasBackup, "a failed switch leaves nothing behind");
             Phone(true);
@@ -123,7 +125,7 @@ namespace Suchtaste
             var problems = new Switcher("DE").Problems();
             Check(problems.Count == 1 && problems[0].Contains("Fehler 5"), "missing rights are reported: " + string.Join("; ", problems));
             message = null;
-            try { new Switcher("DE").SwitchOn(0); } catch (Exception e) { message = e.Message; }
+            try { new Switcher("DE").SwitchOn(); } catch (Exception e) { message = e.Message; }
             Check(message != null && State() == before, "without rights nothing is touched");
             Deny(false); // or the cleanup could not delete the key
         }

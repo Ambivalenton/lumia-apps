@@ -48,15 +48,10 @@ namespace Suchtaste
                 Add(string.Join("\n", problems.Distinct()), 14, bad);
                 Add("Bei „Fehler 5“ fehlt die Entsperrung (Root Access aus WPinternals oder Interop Unlock).", 14, dim);
             }
-            Add("Lotse muss installiert sein, sonst öffnet die Taste den Internet Explorer.", 14, dim);
+            Add("Lotse muss installiert sein. Die Taste öffnet kurz den Internet Explorer, und der startet Lotse. Dafür braucht das Handy Internet.", 14, dim);
 
-            Button(backup ? "Neu umstellen" : "Auf Lotse umstellen", problems.Count == 0, () => { switcher.SwitchOn(switcher.Task); return "Umgestellt. Starte das Lumia neu und drücke dann die Suchtaste."; });
+            Button(backup ? "Neu umstellen" : "Auf Lotse umstellen", problems.Count == 0, () => { switcher.SwitchOn(); return "Umgestellt. Starte das Lumia neu und drücke dann die Suchtaste."; });
             Button("Zurücksetzen", backup, () => { switcher.SwitchOff(); return "Zurückgesetzt. Nach einem Neustart ist alles wie vorher."; });
-            if (on)
-            {
-                Add("Startet die Taste Lotse nicht? Dann probiere die andere Startform und starte neu. Gerade aktiv: " + Switcher.Tasks[switcher.Task], 14, dim);
-                Button("Andere Startform", problems.Count == 0, () => { switcher.SwitchOn(1 - switcher.Task); return "Startform gewechselt. Starte das Lumia neu."; });
-            }
             Add("Für die Fehlersuche", 18, white);
             Add(switcher.Report() + "Apps vom selben Hersteller = " + Siblings(), 13, dim).IsTextSelectionEnabled = true;
         }

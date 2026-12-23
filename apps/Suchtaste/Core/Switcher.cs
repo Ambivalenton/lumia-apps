@@ -19,14 +19,15 @@ namespace Suchtaste
             BuiltFor = "DefaultConfigurationVersion", Update = "UpdateVersion";
         // Copies of the old values. They live next to the provider, so that they outlast this app being uninstalled.
         const string Old = "Alt.", Saved = "Gesichert";
-        const string Lotse = "app://5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11/";
+        /// <summary>
+        /// A page that opens Lotse, from Web/suche.svg. The provider could name an app instead (AppUri), but Windows then fails to start it
+        /// and shows www.bing.com. That holds for its own apps too, seen in the emulator.
+        /// </summary>
+        public const string Page = "https://cdn.jsdelivr.net/gh/Ambivalenton/lumia-apps@main/apps/Suchtaste/Web/suche.svg?q={searchTerms}";
 
         static readonly Native.Key machine = new Native.Key(Native.Key.Machine, @"SYSTEM\SearchMaps\Configuration");
         const string ProvidersPath = @"Software\Microsoft\Internet Explorer\SearchProviders";
         static readonly Native.Key providers = new Native.Key(Native.Key.User, ProvidersPath), own = new Native.Key(Native.Key.User, ProvidersPath + "\\" + Provider);
-
-        /// <summary>The names Windows may have given Lotse's start page. The first one fits how Windows reads app packages.</summary>
-        public static readonly string[] Tasks = { "App", "_default" };
 
         readonly string region;
         /// <param name="region">Two letters, for example DE.</param>
@@ -39,7 +40,7 @@ namespace Suchtaste
         {
             get
             {
-                if (!HasBackup || Text(providers, DefaultProvider) != Provider || Number(machine, FolderInUse) == 0) return false;
+                if (!HasBackup || Text(providers, DefaultProvider) != Provider || Text(own, "Url") != Page || own.Read("AppUri") != null || Number(machine, FolderInUse) == 0) return false;
                 string folder = Text(machine, Folder);
                 if (!folder.EndsWith("\\" + OwnName)) return false;
                 var files = RegionFiles();
@@ -49,16 +50,6 @@ namespace Suchtaste
                     if (data == null || !BingOff(data)) return false;
                 }
                 return files.Count > 0;
-            }
-        }
-
-        /// <summary>The start page in use, as an index into Tasks.</summary>
-        public int Task
-        {
-            get
-            {
-                for (int i = 0; i < Tasks.Length; i++) if (Text(own, "AppUri").StartsWith(Lotse + Tasks[i] + "?")) return i;
-                return 0;
             }
         }
 
@@ -97,12 +88,12 @@ namespace Suchtaste
             line(BuiltFor, () => machine.Read(BuiltFor));
             line(Update, () => machine.Read(Update));
             line(DefaultProvider, () => providers.Read(DefaultProvider));
-            line("AppUri", () => own.Read("AppUri"));
+            line("Url", () => own.Read("Url"));
             line("Sicherung", () => HasBackup ? "ja" : "nein");
             return text.ToString();
         }
 
-        public void SwitchOn(int task)
+        public void SwitchOn()
         {
             var problems = Problems();
             if (problems.Count > 0) throw new Exception(string.Join("\n", problems));
@@ -123,9 +114,8 @@ namespace Suchtaste
                 Native.CreateFolder(InUse(folder));
                 foreach (var file in files) Native.WriteAll(InUse(folder) + "\\" + file.Key, file.Value);
                 own.Write("DisplayName", Native.Value.Text(Provider));
-                own.Write("AppUri", Native.Value.Text(Lotse + Tasks[task] + "?aktion=suche&q={searchTerms}"));
-                // Used by Windows if Lotse is not installed.
-                own.Write("Url", Native.Value.Text("https://www.google.com/search?q={searchTerms}"));
+                own.Delete("AppUri"); // from earlier versions of this app
+                own.Write("Url", Native.Value.Text(Page));
                 machine.Write(Folder, Native.Value.Text(folder));
                 machine.Write(FolderInUse, Native.Value.Number(1));
                 providers.Write(DefaultProvider, Native.Value.Text(Provider));
