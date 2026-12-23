@@ -1,0 +1,61 @@
+name: Lotse tests
+on:
+  push:
+    paths: ["apps/Lotse/Core/**", "apps/Lotse/Web/**", "apps/Lotse/Tests/**", "apps/Lotse/Assets/**", "ci/Get-LotseData.ps1", ".github/workflows/lotse-test.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lotse-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Real sites change and may refuse a data centre, so they only inform and never fail the run.
+        part: [features, sites-0, sites-1, sites-2, sites-3]
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: ./ci/Get-LotseData.ps1 -Destination apps/Lotse/out
+      - name: Build
+        shell: pwsh
+        run: |
+          Push-Location apps/Lotse/Web
+          npm ci --no-audit --no-fund --silent
+          node build.js out
+          Pop-Location
+          dotnet build apps/Lotse/Tests/Trident -c Release -v q --nologo
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Unit tests
+        if: matrix.part == 'features'
+        shell: pwsh
+        run: |
+          dotnet build apps/Lotse/Tests/Unit -c Release -v q --nologo
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          dotnet apps/Lotse/Tests/Unit/bin/Release/net8.0/Unit.dll "$pwd/apps/Lotse"
+      - name: Internet Explorer engine
+        shell: pwsh
+        run: |
+          $part = '${{ matrix.part }}'
+          $exe = 'apps/Lotse/Tests/Trident/bin/Release/net48/Trident.exe'
+          if ($part -eq 'features') {
+            & $exe apps/Lotse results features
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          } elseif ($part -eq 'probe') {
+            & $exe apps/Lotse results probe
+            exit 0
+          } else {
+            $all = @(Get-Content apps/Lotse/Tests/Trident/sites.txt | Where-Object { $_ -and $_[0] -ne '#' })
+            $mine = @(0..($all.Count - 1) | Where-Object { $_ % 4 -eq [int]$part[-1].ToString() } | ForEach-Object { $all[$_] })
+            & $exe apps/Lotse results @mine
+            exit 0
+          }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: results-${{ matrix.part }}
+          path: results

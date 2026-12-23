@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/2010/manifest" xmlns:m3="http://schemas.microsoft.com/appx/2014/manifest" xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest">
+  <Identity Name="LumiaApps.Lotse" Publisher="CN=lumia-apps" Version="1.0.0.0" ProcessorArchitecture="arm" />
+  <mp:PhoneIdentity PhoneProductId="5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11" PhonePublisherId="5b0f6c0e-3f0e-4b7b-8d9b-6f2c5a1e7d43" />
+  <Properties>
+    <DisplayName>Lotse</DisplayName>
+    <PublisherDisplayName>lumia-apps</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Prerequisites>
+    <OSMinVersion>6.3.1</OSMinVersion>
+    <OSMaxVersionTested>6.3.1</OSMaxVersionTested>
+  </Prerequisites>
+  <Resources>
+    <Resource Language="de-de" />
+  </Resources>
+  <Applications>
+    <Application Id="App" Executable="Lotse.exe" EntryPoint="Lotse.App">
+      <m3:VisualElements DisplayName="Lotse" Description="Browser für Windows Phone 8.1" Square150x150Logo="Assets\Square150x150.png" Square44x44Logo="Assets\Square44x44.png" ForegroundText="light" BackgroundColor="transparent">
+        <m3:DefaultTile Square71x71Logo="Assets\Square71x71.png" Wide310x150Logo="Assets\Wide310x150.png">
+          <m3:ShowNameOnTiles>
+            <m3:ShowOn Tile="square150x150Logo" />
+            <m3:ShowOn Tile="wide310x150Logo" />
+          </m3:ShowNameOnTiles>
+        </m3:DefaultTile>
+        <m3:SplashScreen Image="Assets\SplashScreen.png" BackgroundColor="#121820" />
+      </m3:VisualElements>
+      <Extensions>
+        <!-- lotse:suche opens the search, for example from the search key. -->
+        <Extension Category="windows.protocol">
+          <Protocol Name="lotse" />
+        </Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <Capability Name="internetClientServer" />
+    <Capability Name="picturesLibrary" />
+    <Capability Name="musicLibrary" />
+    <Capability Name="videosLibrary" />
+  </Capabilities>
+</Package>
