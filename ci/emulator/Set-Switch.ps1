@@ -1,9 +1,10 @@
 # Changes the emulator's image before its first start, the way the app Suchtaste changes a phone.
 # The region becomes Germany, because Cortana takes the key in the USA.
 # control: nothing else. old: as in build 36. fixed, default: as now, with both forms of the address.
-# alarms, xap: other apps in place of Lotse, one built in and one of ours in Silverlight. only: without a web address.
+# plain, plaindefault: the same without anything after the page. alarms: a built-in app in place of Lotse.
+# web: no app, but a web page that opens Lotse through its protocol; Test-Key.ps1 serves it.
 # natural: Ukraine, where Windows itself does without Bing, with Lotse as the search provider.
-param([Parameter(Mandatory)][ValidateSet('control', 'old', 'fixed', 'default', 'natural', 'alarms', 'xap', 'only')][string]$Case)
+param([Parameter(Mandatory)][ValidateSet('control', 'old', 'fixed', 'default', 'natural', 'alarms', 'plain', 'plaindefault', 'web')][string]$Case)
 $ErrorActionPreference = 'Stop'
 $switched = $Case -notin 'control', 'natural'
 $image = "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows Phone\v8.1\Emulation\Images\flash.vhd"
@@ -49,15 +50,21 @@ foreach ($hive in 'C:\image\main\Users\Default\NTUSER.DAT', "$system\config\DEFA
     $key = 'HKLM\WpUser\Software\Microsoft\Internet Explorer\SearchProviders'
     if ($Case -ne 'control') {
         $app = switch ($Case) {
-            'default' { '5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11/_default' }
+            'default' { '5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11/_default?aktion=suche&q={searchTerms}' }
+            'plaindefault' { '5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11/_default' }
+            'plain' { '5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11/App' }
             'alarms' { '5B04B775-356B-4AA0-AAF8-6491FFEA560A/_default' }
-            'xap' { 'a6d1c1b4-95a7-4b0e-9e63-0c1b7e6f3d21/_default' }
-            default { '5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11/App' }
+            default { '5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11/App?aktion=suche&q={searchTerms}' }
         }
         Invoke-Reg add $key /f /v DefaultProvider /t REG_SZ /d Lotse
         Invoke-Reg add "$key\Lotse" /f /v DisplayName /t REG_SZ /d Lotse
-        Invoke-Reg add "$key\Lotse" /f /v AppUri /t REG_SZ /d "app://${app}?aktion=suche&q={searchTerms}"
-        if ($Case -ne 'only') { Invoke-Reg add "$key\Lotse" /f /v Url /t REG_SZ /d 'https://www.google.com/search?q={searchTerms}' }
+        $url = 'https://www.google.com/search?q={searchTerms}'
+        if ($Case -eq 'web') {
+            $address = Get-NetIPConfiguration | Where-Object IPv4DefaultGateway | Select-Object -First 1
+            $url = "http://$($address.IPv4Address.IPAddress):8099/?q={searchTerms}"
+            Write-Host $url
+        } else { Invoke-Reg add "$key\Lotse" /f /v AppUri /t REG_SZ /d "app://$app" }
+        Invoke-Reg add "$key\Lotse" /f /v Url /t REG_SZ /d $url
     }
     [GC]::Collect(); [GC]::WaitForPendingFinalizers()
     Invoke-Reg unload HKLM\WpUser

@@ -13,9 +13,12 @@ function Press-Search([string]$Name) {
     Save-Desktop "$Case-$Name-later"
 }
 
-if ($Case -eq 'xap') {
-    Invoke-Limited $deploy "/installlaunch `"$dist\HalloLumia.xap`" /targetdevice:1" 400
-    Start-Sleep 20
+if ($Case -eq 'web') {
+    $site = "$env:RUNNER_TEMP\site"
+    New-Item -ItemType Directory -Force $site | Out-Null
+    [IO.File]::WriteAllText("$site\index.html", '<!DOCTYPE html><title>Lotse</title><p><a href="lotse:suche">Lotse</a></p><script>location.href = "lotse:suche"</script>')
+    netsh advfirewall firewall add rule name=site dir=in action=allow protocol=TCP localport=8099 | Out-Null
+    Start-Process python -ArgumentList "-m http.server 8099 --directory `"$site`"" -WindowStyle Hidden
 }
 Invoke-Limited $deploy "/installlaunch `"$dist\Lotse.appx`" /targetdevice:1" 400
 Start-Sleep 45
@@ -24,6 +27,9 @@ Press-Search 'key'
 Touch-Phone 433 584 # the left button, "recommended" where Internet Explorer asks
 Start-Sleep 25
 Save-Desktop "$Case-tapped"
+Start-Sleep 50
+Save-Desktop "$Case-tapped-later"
+Press-Search 'key-again'
 Get-VM | ForEach-Object { Write-Host "$($_.Name) $($_.State) $($_.Uptime)"; Restart-VM $_ -Force }
 Start-Sleep 150
 Get-VM | ForEach-Object { Write-Host "$($_.Name) $($_.State) $($_.Uptime)" }
