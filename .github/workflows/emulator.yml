@@ -1,0 +1,25 @@
+name: Emulator
+on:
+  push:
+    branches: ["claude/project-thread-m7qk9m"]
+    paths: [".github/workflows/emulator.yml", "ci/emulator/**"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - shell: powershell
+        run: |
+          Get-WindowsFeature Hyper-V*, *Hyp* | Format-Table Name, InstallState
+          Get-WindowsOptionalFeature -Online | Where-Object { $_.FeatureName -match 'Hyp|VirtualM' } | Format-Table FeatureName, State
+          bcdedit /enum '{current}' | Select-String hyper
+          Get-Service vmms, vmcompute, hvhost -ErrorAction Continue | Format-Table Name, Status
+          systeminfo | Select-String -Context 0,4 'Hyper-V'
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name, Used, Free
+          try { New-VM -Name probe -MemoryStartupBytes 512MB -Generation 1 -NoVHD -ErrorAction Stop; Start-VM probe -ErrorAction Stop; Start-Sleep 5; Get-VM probe | Format-List Name, State, Uptime, Status } catch { "VM: $_" }
