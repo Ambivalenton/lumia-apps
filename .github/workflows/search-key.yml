@@ -51,9 +51,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [control, app]
+        case: [inplace]
+        image: ["8.1", "update1"]
     runs-on: windows-2022
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -67,8 +68,15 @@ jobs:
           path: dist
       - shell: powershell
         run: ./ci/emulator/Install-Emulator.ps1 -Packages "$pwd\emulator"
+      - if: matrix.image == 'update1'
+        shell: powershell
+        run: ./ci/emulator/Use-Update1.ps1
       - shell: powershell
-        run: ./ci/emulator/Set-Switch.ps1 -Case ${{ matrix.case }}
+        run: ./ci/emulator/Set-Switch.ps1 -Case ${{ matrix.case }} -Version ${{ matrix.image == 'update1' && 1011 || 35 }}
       - shell: powershell
-        timeout-minutes: 20
+        timeout-minutes: 30
         run: ./ci/emulator/Test-Key.ps1 -Case ${{ matrix.case }}
+      - if: always()
+        shell: powershell
+        timeout-minutes: 5
+        run: ./ci/emulator/Show-State.ps1

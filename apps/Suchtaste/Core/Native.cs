@@ -40,6 +40,9 @@ namespace Suchtaste
         [DllImport(Dll, CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr FindFirstFileExW(string pattern, int level, out FindData data, int search, IntPtr filter, uint flags);
         [DllImport(Dll, CharSet = CharSet.Unicode, SetLastError = true)] static extern bool FindNextFileW(IntPtr find, out FindData data);
         [DllImport(Dll, SetLastError = true)] static extern bool FindClose(IntPtr find);
+        [DllImport(Dll, CharSet = CharSet.Unicode, SetLastError = true)] static extern bool GetFileSecurityW(string path, uint what, byte[] descriptor, uint size, out uint needed);
+        [DllImport("sechost.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool ConvertSecurityDescriptorToStringSecurityDescriptorW(byte[] descriptor, uint revision, uint what, out IntPtr text, out uint length);
+        [DllImport(Dll)] static extern IntPtr LocalFree(IntPtr memory);
 
         static Exception Error(int code, string what)
         {
@@ -145,6 +148,27 @@ namespace Suchtaste
             return null;
         }
 
+        /// <summary>Opens an existing file for writing, without changing it. Null means it can be written.</summary>
+        public static string FileWriteError(string path)
+        {
+            var file = CreateFileW(path, 0x40000000, 7, IntPtr.Zero, 3, 0x80, IntPtr.Zero);
+            if (file == Invalid) return Error("Schreiben von " + path).Message;
+            CloseHandle(file);
+            return null;
+        }
+
+        /// <summary>Who may read and write a file or folder, in the notation of Windows (SDDL).</summary>
+        public static string Rights(string path)
+        {
+            uint size, length;
+            GetFileSecurityW(path, 4, null, 0, out size);
+            var descriptor = new byte[size];
+            if (size == 0 || !GetFileSecurityW(path, 4, descriptor, size, out size)) throw Error("Rechte von " + path);
+            IntPtr text;
+            if (!ConvertSecurityDescriptorToStringSecurityDescriptorW(descriptor, 1, 4, out text, out length)) throw Error("Rechte von " + path);
+            try { return Marshal.PtrToStringUni(text); } finally { LocalFree(text); }
+        }
+
         /// <summary>File contents, or null if there is no such file.</summary>
         public static byte[] ReadAll(string path)
         {
@@ -168,6 +192,7 @@ namespace Suchtaste
             finally { CloseHandle(file); }
         }
 
+        /// <summary>Replaces the contents. An existing file keeps its rights.</summary>
         public static void WriteAll(string path, byte[] data)
         {
             var file = CreateFileW(path, 0x40000000, 0, IntPtr.Zero, 2, 0x80, IntPtr.Zero);

@@ -4,51 +4,56 @@
 # plain, plaindefault: the same without anything after the page. alarms: a built-in app in place of Lotse.
 # web: no app, but a web page that opens Lotse through its protocol; Test-Key.ps1 serves it. app: the page that the app Suchtaste uses.
 # natural: Ukraine, where Windows itself does without Bing, with Lotse as the search provider.
-param([Parameter(Mandatory)][ValidateSet('control', 'old', 'fixed', 'default', 'natural', 'alarms', 'plain', 'plaindefault', 'web', 'app')][string]$Case)
+# untouched: only the region, to see what Windows builds by itself.
+# Without an update from Bing, like the Lumia 1020 here:
+# noprovider: Bing is off, but no other provider is set. unreadable: Windows' search may not read the files that switch Bing off.
+# inplace: the files changed where Windows keeps them, which is what the app Suchtaste does.
+# Version is the number built into BingConfigurationClient.dll: 35 in 8.1, 1011 in Update 1.
+param([Parameter(Mandatory)][ValidateSet('control', 'old', 'fixed', 'default', 'natural', 'alarms', 'plain', 'plaindefault', 'web', 'app', 'untouched', 'noprovider', 'unreadable', 'inplace')][string]$Case, [int]$Version = 35)
 $ErrorActionPreference = 'Stop'
-$switched = $Case -notin 'control', 'natural'
+$switched = $Case -notin 'control', 'natural', 'untouched', 'inplace'
 $image = "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows Phone\v8.1\Emulation\Images\flash.vhd"
 Set-ItemProperty $image IsReadOnly $false
-$disk = Mount-VHD $image -Passthru | Get-Disk
-if ($disk.IsOffline) { Set-Disk $disk.Number -IsOffline $false }
-if ((Get-Disk $disk.Number).IsReadOnly) { Set-Disk $disk.Number -IsReadOnly $false }
-Get-Partition -DiskNumber $disk.Number | Format-Table PartitionNumber, Offset, Size, Type, DriveLetter | Out-String | Write-Host
-foreach ($part in @{ Name = 'main'; Offset = 88193 * 512 }, @{ Name = 'data'; Offset = 9483625 * 512 }) {
-    New-Item -ItemType Directory -Force "C:\image\$($part.Name)" | Out-Null
-    Get-Partition -DiskNumber $disk.Number | Where-Object Offset -eq $part.Offset | Add-PartitionAccessPath -AccessPath "C:\image\$($part.Name)"
-}
-$system = 'C:\image\main\Windows\System32'
-$base = 'C:\image\data\SharedData\BingConfiguration'
-$update = '7.2'
+. "$PSScriptRoot\Mount-Phone.ps1" -Image $image
+$base = "$data\BingConfiguration"
+$update = if ($Case -in 'noprovider', 'unreadable', 'inplace') { '' } else { '7.2' }
 
 # What Windows itself has built on a phone in use.
-New-Item -ItemType Directory -Force "$base\$update" | Out-Null
-Copy-Item "$system\SearchMaps\BingConfiguration\*.xml" $base
-Copy-Item "$system\SearchMaps\BingConfiguration\*.xml" "$base\$update"
+if ($Case -ne 'untouched') {
+    New-Item -ItemType Directory -Force "$base\$update" | Out-Null
+    Copy-Item "$system\SearchMaps\BingConfiguration\*.xml" $base
+    Copy-Item "$system\SearchMaps\BingConfiguration\*.xml" "$base\$update"
+}
 $folder = 'C:\Data\SharedData\BingConfiguration'
+function Set-BingOff([string]$To) {
+    foreach ($file in Get-ChildItem "$system\SearchMaps\BingConfiguration\*.xml") {
+        $text = [IO.File]::ReadAllText($file.FullName) -replace '(<SearchEnabled\b[^>]*\bvalue\s*=\s*")true"', '${1}false"'
+        [IO.File]::WriteAllText("$To\$($file.Name)", $text, (New-Object Text.UTF8Encoding $true))
+    }
+}
+if ($Case -eq 'inplace') { Set-BingOff $base }
 if ($switched) {
     $own = if ($Case -eq 'old') { "$base\Suchtaste" } else { "$base\Suchtaste\$update" }
     New-Item -ItemType Directory -Force $own | Out-Null
-    foreach ($file in Get-ChildItem "$system\SearchMaps\BingConfiguration\*.xml") {
-        $text = [IO.File]::ReadAllText($file.FullName) -replace '(<SearchEnabled\b[^>]*\bvalue\s*=\s*")true"', '${1}false"'
-        [IO.File]::WriteAllText("$own\$($file.Name)", $text, (New-Object Text.UTF8Encoding $true))
-    }
+    Set-BingOff $own
+    if ($Case -eq 'unreadable') { icacls "$base\Suchtaste" /inheritance:r /grant '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /T /Q | Write-Host }
     $folder += '\Suchtaste'
 }
 
-function Invoke-Reg { & reg.exe $args | Out-Null; if ($LASTEXITCODE -ne 0) { throw "reg $args failed" } }
 Invoke-Reg load HKLM\WpSystem "$system\config\SYSTEM"
 $key = 'HKLM\WpSystem\SearchMaps\Configuration'
-Invoke-Reg add $key /f /v DefaultConfigurationVersion /t REG_DWORD /d 35 # the number built into 8.1 RTM
-Invoke-Reg add $key /f /v UpdateVersion /t REG_SZ /d $update
-Invoke-Reg add $key /f /v IfConfigurationStorageBaseBuilt /t REG_DWORD /d 1
-Invoke-Reg add $key /f /v BingConfigurationStorageFolder /t REG_SZ /d $folder
-foreach ($hive in 'C:\image\main\Users\Default\NTUSER.DAT', "$system\config\DEFAULT") {
+if ($Case -ne 'untouched') {
+    Invoke-Reg add $key /f /v DefaultConfigurationVersion /t REG_DWORD /d $Version
+    if ($update) { Invoke-Reg add $key /f /v UpdateVersion /t REG_SZ /d $update }
+    Invoke-Reg add $key /f /v IfConfigurationStorageBaseBuilt /t REG_DWORD /d 1
+    Invoke-Reg add $key /f /v BingConfigurationStorageFolder /t REG_SZ /d $folder
+}
+foreach ($hive in $user, "$system\config\DEFAULT") {
     Invoke-Reg load HKLM\WpUser $hive
     $region = 'HKLM\WpUser\Control Panel\International'
     Invoke-Reg add "$region\Geo" /f /v Nation /t REG_SZ /d $(if ($Case -eq 'natural') { 241 } else { 94 })
     $key = 'HKLM\WpUser\Software\Microsoft\Internet Explorer\SearchProviders'
-    if ($Case -ne 'control') {
+    if ($Case -notin 'control', 'untouched', 'noprovider') {
         $app = switch ($Case) {
             'default' { '5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11/_default?aktion=suche&q={searchTerms}' }
             'plaindefault' { '5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11/_default' }
@@ -63,7 +68,7 @@ foreach ($hive in 'C:\image\main\Users\Default\NTUSER.DAT', "$system\config\DEFA
             $address = Get-NetIPConfiguration | Where-Object IPv4DefaultGateway | Select-Object -First 1
             $url = "http://$($address.IPv4Address.IPAddress):8099/?q={searchTerms}"
             Write-Host $url
-        } elseif ($Case -eq 'app') {
+        } elseif ($Case -in 'app', 'unreadable', 'inplace') {
             $url = [regex]::Match([IO.File]::ReadAllText("$PSScriptRoot\..\..\apps\Suchtaste\Core\Switcher.cs"), 'Page = "([^"]+)"').Groups[1].Value
             if (-not $url) { throw 'No address in Switcher.cs' }
             Write-Host $url
