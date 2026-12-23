@@ -51,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [web, cdn, cdnhttp]
+        case: [control, app]
     runs-on: windows-2022
     timeout-minutes: 40
     steps:

@@ -22,8 +22,9 @@ namespace Suchtaste
         /// <summary>
         /// A page that opens Lotse, from Web/suche.svg. The provider could name an app instead (AppUri), but Windows then fails to start it
         /// and shows www.bing.com. That holds for its own apps too, seen in the emulator.
+        /// The address names a commit, so that the browser keeps the page for a year. After changing the page, put its new commit here.
         /// </summary>
-        public const string Page = "https://cdn.jsdelivr.net/gh/Ambivalenton/lumia-apps@main/apps/Suchtaste/Web/suche.svg?q={searchTerms}";
+        public const string Page = "https://cdn.jsdelivr.net/gh/Ambivalenton/lumia-apps@fe24ade441d66af264e9c71e8b5292252dc93f13/apps/Suchtaste/Web/suche.svg?q={searchTerms}";
 
         static readonly Native.Key machine = new Native.Key(Native.Key.Machine, @"SYSTEM\SearchMaps\Configuration");
         const string ProvidersPath = @"Software\Microsoft\Internet Explorer\SearchProviders";

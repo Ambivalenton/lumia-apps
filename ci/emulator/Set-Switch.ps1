@@ -2,9 +2,9 @@
 # The region becomes Germany, because Cortana takes the key in the USA.
 # control: nothing else. old: as in build 36. fixed, default: as now, with both forms of the address.
 # plain, plaindefault: the same without anything after the page. alarms: a built-in app in place of Lotse.
-# web: no app, but a web page that opens Lotse through its protocol; Test-Key.ps1 serves it. cdn, cdnhttp: the same from the internet.
+# web: no app, but a web page that opens Lotse through its protocol; Test-Key.ps1 serves it. app: the page that the app Suchtaste uses.
 # natural: Ukraine, where Windows itself does without Bing, with Lotse as the search provider.
-param([Parameter(Mandatory)][ValidateSet('control', 'old', 'fixed', 'default', 'natural', 'alarms', 'plain', 'plaindefault', 'web', 'cdn', 'cdnhttp')][string]$Case)
+param([Parameter(Mandatory)][ValidateSet('control', 'old', 'fixed', 'default', 'natural', 'alarms', 'plain', 'plaindefault', 'web', 'app')][string]$Case)
 $ErrorActionPreference = 'Stop'
 $switched = $Case -notin 'control', 'natural'
 $image = "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows Phone\v8.1\Emulation\Images\flash.vhd"
@@ -63,8 +63,10 @@ foreach ($hive in 'C:\image\main\Users\Default\NTUSER.DAT', "$system\config\DEFA
             $address = Get-NetIPConfiguration | Where-Object IPv4DefaultGateway | Select-Object -First 1
             $url = "http://$($address.IPv4Address.IPAddress):8099/?q={searchTerms}"
             Write-Host $url
-        } elseif ($Case -like 'cdn*') {
-            $url = "$(if ($Case -eq 'cdn') { 'https' } else { 'http' })://cdn.jsdelivr.net/gh/Ambivalenton/lumia-apps@fe24ade441d66af264e9c71e8b5292252dc93f13/apps/Suchtaste/Web/suche.svg?q={searchTerms}"
+        } elseif ($Case -eq 'app') {
+            $url = [regex]::Match([IO.File]::ReadAllText("$PSScriptRoot\..\..\apps\Suchtaste\Core\Switcher.cs"), 'Page = "([^"]+)"').Groups[1].Value
+            if (-not $url) { throw 'No address in Switcher.cs' }
+            Write-Host $url
             & curl.exe -sI $url | Write-Host
         } else { Invoke-Reg add "$key\Lotse" /f /v AppUri /t REG_SZ /d "app://$app" }
         Invoke-Reg add "$key\Lotse" /f /v Url /t REG_SZ /d $url
