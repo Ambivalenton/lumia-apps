@@ -64,7 +64,7 @@ foreach ($hive in 'C:\image\main\Users\Default\NTUSER.DAT', "$system\config\DEFA
             $url = "http://$($address.IPv4Address.IPAddress):8099/?q={searchTerms}"
             Write-Host $url
         } elseif ($Case -like 'cdn*') {
-            $url = "$(if ($Case -eq 'cdn') { 'https' } else { 'http' })://cdn.jsdelivr.net/gh/Ambivalenton/lumia-apps@85bff671b54e66114d5ea99ef6897f0a6a6a8595/apps/Suchtaste/Web/suche.svg?q={searchTerms}"
+            $url = "$(if ($Case -eq 'cdn') { 'https' } else { 'http' })://cdn.jsdelivr.net/gh/Ambivalenton/lumia-apps@fe24ade441d66af264e9c71e8b5292252dc93f13/apps/Suchtaste/Web/suche.svg?q={searchTerms}"
             & curl.exe -sI $url | Write-Host
         } else { Invoke-Reg add "$key\Lotse" /f /v AppUri /t REG_SZ /d "app://$app" }
         Invoke-Reg add "$key\Lotse" /f /v Url /t REG_SZ /d $url
