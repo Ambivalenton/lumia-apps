@@ -184,8 +184,8 @@ namespace Suchtaste
             if (!CreateDirectoryW(path, IntPtr.Zero) && Marshal.GetLastWin32Error() != AlreadyExists) throw Error("Anlegen von " + path);
         }
 
-        /// <summary>Names of the matching files. Empty if the folder is missing.</summary>
-        public static List<string> List(string folder, string pattern)
+        /// <summary>Names of the matching files, or of the folders instead. Empty if the folder is missing.</summary>
+        public static List<string> List(string folder, string pattern, bool folders = false)
         {
             var names = new List<string>();
             FindData data;
@@ -198,7 +198,7 @@ namespace Suchtaste
             }
             try
             {
-                do { if ((data.Attributes & 0x10) == 0) names.Add(data.Name); } while (FindNextFileW(find, out data));
+                do { if ((data.Attributes & 0x10) != 0 == folders && data.Name != "." && data.Name != "..") names.Add(data.Name); } while (FindNextFileW(find, out data));
                 int code = Marshal.GetLastWin32Error();
                 if (code != NoMoreFiles) throw Error(code, "Auflisten von " + folder);
             }

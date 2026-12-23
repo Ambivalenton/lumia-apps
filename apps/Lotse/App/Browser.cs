@@ -35,6 +35,7 @@ namespace Lotse
         public readonly Grid Views = new Grid();
         public readonly Downloads Downloads;
         readonly ChatView chat;
+        readonly SearchView search;
 
         readonly LoopbackTransport loopback;
         readonly StreamTransport stream;
@@ -71,6 +72,7 @@ namespace Lotse
             Engine.Http.BlockThirdPartyCookies = Store.On("cookies3", true);
             Downloads = new Downloads(this, downloads);
             chat = new ChatView(this);
+            search = new SearchView(this, chat);
             loopback = new LoopbackTransport(Engine);
             stream = new StreamTransport(Engine);
             Engine.Probed += way => { lock (probed) probed.Add(way); };
@@ -265,11 +267,9 @@ namespace Lotse
             Device.Log("Start von außen: " + text);
             string query = SearchEngine.FromOutside(text);
             if (query == null) return;
-            if (query != "") { Open(Searcher.Prefix + query); return; }
-            ShowHome();
-            address.Text = "";
-            // The keyboard only comes once the page is on the screen.
-            var ignored = Dispatcher.RunAsync(CoreDispatcherPriority.Low, () => Focus(address));
+            if (query != "") { Open(SearchEngine.For("google").Prefix + query); return; }
+            CloseScreens();
+            search.Open();
         }
 
         public async void Status(string text)
@@ -348,6 +348,7 @@ namespace Lotse
             home.Children.Clear();
             var stack = new StackPanel { Margin = new Thickness(16, 12, 16, 40) };
             stack.Children.Add(Ui.Heading("Lotse"));
+            stack.Children.Add(Ui.Row("Google-Suche", "Mit Vorschlägen und KI-Antwort", search.Open));
             Tiles(stack, "KI-Chat", new[] { "Gemini|chat:gemini|#4285F4", "Claude|chat:claude|#D97757", "ChatGPT|chat:openai|#10A37F", "Mistral|chat:mistral|#FA500F", "Auftrag an Claude|chat:order|#8C4A32", "Lumia-Apps|https://github.com/" + Repository + "/releases|#444C56" });
             Tiles(stack, "Schnell und leicht", new[] { "DuckDuckGo|https://html.duckduckgo.com/html/|#DE5833", "Google|https://www.google.de/|#4285F4", "Wikipedia|https://de.wikipedia.org/|#54595D", "Tagesschau|https://www.tagesschau.de/|#003366", "heise|https://www.heise.de/|#0A5EA8", "Reddit|https://old.reddit.com/r/windowsphone/|#FF4500", "Wetter|https://wttr.in/?0&lang=de|#2D7DD2" });
             if (Store.Bookmarks.Count > 0) Tiles(stack, "Lesezeichen", Store.Bookmarks.Take(12).Select(b => b.Title.Replace('|', ' ') + "|" + b.Url.Replace("|", "%7C") + "|#29506D"));

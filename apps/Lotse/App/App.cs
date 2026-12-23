@@ -26,18 +26,18 @@ namespace Lotse
             UnhandledException += (s, e) => { if (browser != null) { e.Handled = true; browser.Device.Log("Fehler: " + e.Message); browser.Status("Fehler: " + e.Message); } };
         }
 
-        protected override async void OnLaunched(LaunchActivatedEventArgs e) { await Show(); if (browser != null && !string.IsNullOrEmpty(e.Arguments)) browser.Command(e.Arguments); }
+        protected override async void OnLaunched(LaunchActivatedEventArgs e) { await Show(e.Arguments); }
 
         protected override async void OnActivated(IActivatedEventArgs e)
         {
-            await Show();
             var saved = e as FileSavePickerContinuationEventArgs;
             var link = e as ProtocolActivatedEventArgs;
-            if (link != null && browser != null) browser.Command(link.Uri.OriginalString);
+            await Show(link == null ? null : link.Uri.OriginalString);
             if (saved != null && browser != null) Files.Saved(browser, saved);
         }
 
-        async Task Show()
+        /// <param name="command">What the start from outside asks for, or null.</param>
+        async Task Show(string command)
         {
             if (browser == null)
             {
@@ -50,7 +50,10 @@ namespace Lotse
                     Window.Current.Content = browser;
                     Window.Current.Activate();
                     await StatusBar.GetForCurrentView().HideAsync();
-                    await browser.Start();
+                    var start = browser.Start();
+                    // The search field must not wait for the rest of the start.
+                    if (!string.IsNullOrEmpty(command)) browser.Command(command);
+                    await start;
                 }
                 catch (Exception x)
                 {
@@ -61,6 +64,7 @@ namespace Lotse
                     browser = null;
                 }
             }
+            else if (!string.IsNullOrEmpty(command)) browser.Command(command);
             Window.Current.Activate();
         }
     }

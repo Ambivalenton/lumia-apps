@@ -59,7 +59,11 @@ namespace Lotse
         }
 
         public void SaveHistory() { if (historyChanged) { historyChanged = false; Write("history.txt", History.ToList()); } }
-        public void ClearHistory() { History.Clear(); historyChanged = true; SaveHistory(); }
+        public void ClearHistory() { History.Clear(); historyChanged = true; SaveHistory(); Set("searches", ""); }
+
+        /// <summary>The last words searched for, newest first.</summary>
+        public List<string> Searches { get { return Get("searches", "").Split('\n').Where(s => s != "").ToList(); } }
+        public void Searched(string words) { words = Clean(words); if (words.Length <= 200) Set("searches", string.Join("\n", new[] { words }.Concat(Searches.Where(s => s != words)).Take(8))); }
 
         public string Get(string key, string otherwise) { return settings.Values[key] as string ?? otherwise; }
         public void Set(string key, string value) { settings.Values[key] = value; }

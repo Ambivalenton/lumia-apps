@@ -41,8 +41,9 @@ namespace Suchtaste
             foreach (var dir in new[] { @"C:\Data", Path.GetDirectoryName(Switcher.SystemFolder) }) if (Directory.Exists(dir)) Directory.Delete(dir, true);
         }
 
-        /// <param name="used">Like a phone that has already fetched region files from Bing.</param>
-        static void Phone(bool used)
+        /// <param name="used">Like a phone that has already changed the search provider and kept region files.</param>
+        /// <param name="update">Name of the last update from Bing, or null.</param>
+        static void Phone(bool used, string update = null)
         {
             Clean();
             Directory.CreateDirectory(Switcher.SystemFolder);
@@ -52,42 +53,48 @@ namespace Suchtaste
             {
                 key.SetValue("BingConfigurationStorageFolder", Folder);
                 key.SetValue("SafeSearch", 1);
+                key.SetValue("DefaultConfigurationVersion", 1011);
+                if (update != null) key.SetValue("UpdateVersion", update);
                 if (used) key.SetValue("IfConfigurationStorageBaseBuilt", 1);
             }
             if (!used) return;
-            Directory.CreateDirectory(Folder);
-            File.WriteAllText(Folder + "\\BingConfiguration_de-DE.xml", File81.Replace("Säfte", "Neuer"), new UTF8Encoding(false));
+            string kept = update == null ? Folder : Folder + "\\" + update;
+            Directory.CreateDirectory(kept);
+            File.WriteAllText(kept + "\\BingConfiguration_de-DE.xml", File81.Replace("Säfte", "Neuer"), new UTF8Encoding(false));
             using (var key = Registry.CurrentUser.CreateSubKey(Providers)) key.SetValue("DefaultProvider", "");
         }
 
-        static void Round(bool used)
+        static void Round(bool used, string update = null)
         {
-            Console.WriteLine(used ? "-- used phone" : "-- fresh phone");
-            Phone(used);
+            Console.WriteLine(update != null ? "-- updated phone" : used ? "-- used phone" : "-- fresh phone");
+            string own = Folder + "\\Suchtaste" + (update == null ? "" : "\\" + update);
+            Phone(used, update);
             string before = State();
             var s = new Switcher("DE");
             Check(s.Problems().Count == 0, "no problems: " + string.Join("; ", s.Problems()));
             s.Report();
             Check(!s.IsOn && !Switcher.HasBackup && State() == before, "looking changes nothing");
 
-            s.SwitchOn(0);
-            Check(s.IsOn && Switcher.HasBackup && s.Task == 0, "on");
+            s.SwitchOn();
+            Check(s.IsOn && Switcher.HasBackup, "on");
             using (var key = Registry.LocalMachine.OpenSubKey(Machine))
             {
                 Check((string)key.GetValue("BingConfigurationStorageFolder") == Folder + "\\Suchtaste" && (int)key.GetValue("IfConfigurationStorageBaseBuilt") == 1, "folder set");
                 Check(key.GetValueKind("IfConfigurationStorageBaseBuilt") == RegistryValueKind.DWord, "number stored as number");
             }
             using (var key = Registry.CurrentUser.OpenSubKey(Providers)) Check((string)key.GetValue("DefaultProvider") == "Lotse", "provider set");
-            using (var key = Registry.CurrentUser.OpenSubKey(Providers + "\\Lotse")) Check((string)key.GetValue("AppUri") == "app://5e1d0f0a-6c0b-4b57-9f0e-1c7f6a0c2b11/App?aktion=suche&q={searchTerms}", "address set");
+            using (var key = Registry.CurrentUser.OpenSubKey(Providers + "\\Lotse")) Check((string)key.GetValue("Url") == Switcher.Page, "address set");
             string expected = (used ? File81.Replace("Säfte", "Neuer") : File81).Replace("<SearchEnabled type=\"bool\" value=\"true\"", "<SearchEnabled type=\"bool\" value=\"false\"");
-            Check(File.ReadAllBytes(Folder + "\\Suchtaste\\BingConfiguration_de-DE.xml").SequenceEqual(new UTF8Encoding(false).GetBytes(expected)), "only SearchEnabled changed, newest file used");
-            Check(Directory.GetFiles(Folder + "\\Suchtaste").Length == 2, "only files of the region");
+            Check(File.ReadAllBytes(own + "\\BingConfiguration_de-DE.xml").SequenceEqual(new UTF8Encoding(false).GetBytes(expected)), "only SearchEnabled changed, newest file used");
+            Check(Directory.GetFiles(own).Length == 2, "only files of the region");
 
-            s.SwitchOn(1);
-            Check(s.IsOn && s.Task == 1, "other start page");
-            File.WriteAllText(Folder + "\\Suchtaste\\BingConfiguration_de-DE.xml", File81);
+            using (var key = Registry.CurrentUser.OpenSubKey(Providers + "\\Lotse", true)) key.SetValue("AppUri", "app://x/App");
+            Check(!s.IsOn, "notices the address of an earlier version");
+            s.SwitchOn();
+            using (var key = Registry.CurrentUser.OpenSubKey(Providers + "\\Lotse")) Check(s.IsOn && key.GetValue("AppUri") == null, "replaces it");
+            File.WriteAllText(own + "\\BingConfiguration_de-DE.xml", File81);
             Check(!s.IsOn && Switcher.HasBackup, "notices that Windows replaced the file");
-            s.SwitchOn(s.Task);
+            s.SwitchOn();
             Check(s.IsOn, "on again");
 
             s.SwitchOff();
@@ -102,11 +109,14 @@ namespace Suchtaste
             Console.WriteLine("-- failures");
             Phone(true);
             Check(new Switcher("XX").Problems().Count > 0, "unknown region is reported");
+            using (var key = Registry.LocalMachine.OpenSubKey(Machine, true)) key.DeleteValue("DefaultConfigurationVersion");
+            Check(new Switcher("DE").Problems().Any(p => p.Contains("DefaultConfigurationVersion")), "a phone that would ignore the switch is reported");
+            Phone(true);
             // A file in place of the folder makes the first step after the backup fail.
             File.WriteAllText(Folder + "\\Suchtaste", "x");
             string before = State();
             string message = null;
-            try { new Switcher("DE").SwitchOn(0); } catch (Exception e) { message = e.Message; }
+            try { new Switcher("DE").SwitchOn(); } catch (Exception e) { message = e.Message; }
             Check(message != null && message.Contains("zurückgesetzt"), "failure is reported: " + message);
             Check(State() == before && !Switcher.HasBackup, "a failed switch leaves nothing behind");
             Phone(true);
@@ -115,7 +125,7 @@ namespace Suchtaste
             var problems = new Switcher("DE").Problems();
             Check(problems.Count == 1 && problems[0].Contains("Fehler 5"), "missing rights are reported: " + string.Join("; ", problems));
             message = null;
-            try { new Switcher("DE").SwitchOn(0); } catch (Exception e) { message = e.Message; }
+            try { new Switcher("DE").SwitchOn(); } catch (Exception e) { message = e.Message; }
             Check(message != null && State() == before, "without rights nothing is touched");
             Deny(false); // or the cleanup could not delete the key
         }
@@ -134,7 +144,7 @@ namespace Suchtaste
         static int Main()
         {
             if (Environment.GetEnvironmentVariable("CI") != "true") { Console.WriteLine("Changes the registry, runs on the build machine only."); return 2; }
-            try { Round(false); Round(true); Failure(); } finally { Clean(); }
+            try { Round(false); Round(true); Round(true, "7.2"); Failure(); } finally { Clean(); }
             Console.WriteLine(failed == 0 ? "All passed" : failed + " failed");
             return failed == 0 ? 0 : 1;
         }

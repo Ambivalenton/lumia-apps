@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 320 480">
+  <!-- The search key opens this page in Internet Explorer, and it opens Lotse. An SVG, because jsDelivr serves HTML as plain text. -->
+  <rect width="320" height="480" fill="#121820"/>
+  <a xlink:href="lotse:suche"><text x="160" y="240" fill="#fff" font-family="Segoe WP, Segoe UI, sans-serif" font-size="24" text-anchor="middle">Suche in Lotse öffnen</text></a>
+  <script>location.href = 'lotse:suche' + location.search;</script>
+</svg>

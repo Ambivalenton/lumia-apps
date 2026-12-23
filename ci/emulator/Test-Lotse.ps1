@@ -1,5 +1,5 @@
 # Starts Lotse in the Windows Phone 8.1 emulator and writes screenshots into the log.
-param([Parameter(Mandatory)][string[]]$Apps) # name=package
+param([Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Apps) # name=package
 $pf = ${env:ProgramFiles(x86)}
 $tools = "$pf\Microsoft SDKs\Windows Phone\v8.1\Tools"
 $deploy = "$tools\AppDeploy\AppDeployCmd.exe"
