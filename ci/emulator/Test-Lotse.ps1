@@ -1,4 +1,5 @@
 # Starts Lotse in the Windows Phone 8.1 emulator and writes screenshots into the log.
+param([Parameter(Mandatory)][string[]]$Apps) # name=package
 $pf = ${env:ProgramFiles(x86)}
 $tools = "$pf\Microsoft SDKs\Windows Phone\v8.1\Tools"
 $deploy = "$tools\AppDeploy\AppDeployCmd.exe"
@@ -50,12 +51,33 @@ Get-ChildItem "$pf\Microsoft SDKs\Windows Phone\v8.1\Emulation" -Recurse -File |
 Get-ChildItem $tools -Recurse -Filter *.exe | ForEach-Object { Write-Host $_.FullName }
 Get-Service vmms | ForEach-Object { Write-Host "vmms $($_.Status)" }
 Invoke-Limited $deploy '/EnumerateDevices' 60
-Save-Desktop 'enumerate'
-$job = Start-Process $deploy -ArgumentList "/installlaunch `"$pwd\dist\Lotse.appx`" /targetdevice:1" -PassThru -NoNewWindow
-foreach ($i in 1..6) {
+Add-Type -Namespace Native -Name Mouse -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
+'@
+# Positions on the desktop of the build machine, where the emulator window always opens at the same place.
+function Touch-Phone([int]$X, [int]$Y) {
+    [Native.Mouse]::SetCursorPos($X, $Y) | Out-Null
+    Start-Sleep -Milliseconds 300
+    [Native.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 120
+    [Native.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+}
+
+foreach ($app in $Apps) {
+    $name = $app.Split('=')[0]
+    Invoke-Limited $deploy "/installlaunch `"$($app.Split('=')[1])`" /targetdevice:1" 300
+    Start-Sleep 50
+    Save-Desktop "$name-start"
+    Touch-Phone 600 386 # Wikipedia
     Start-Sleep 40
-    Write-Host "--- $($i * 40) s, deployment finished: $($job.HasExited) $($job.ExitCode)"
-    Get-VM | ForEach-Object { Write-Host "$($_.Name) $($_.State) $($_.Uptime)" }
-    Get-Process XDE*, AppDeploy* -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "$($_.Name) '$($_.MainWindowTitle)'" }
-    if ($i % 2 -eq 0) { Save-Desktop "desktop$i"; Save-Phone "phone$i" }
+    Save-Desktop "$name-wikipedia"
+    Touch-Phone 373 124 # home
+    Start-Sleep 3
+    Touch-Phone 412 460 # Tagesschau
+    Start-Sleep 40
+    Save-Desktop "$name-tagesschau"
+    Touch-Phone 638 124 # menu
+    Start-Sleep 4
+    Save-Desktop "$name-menu"
 }

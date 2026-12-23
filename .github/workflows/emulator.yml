@@ -44,8 +44,13 @@ jobs:
       - shell: powershell
         run: ./ci/emulator/Install-Emulator.ps1 -Packages "$pwd\emulator"
       - shell: pwsh
-        run: ./ci/Build-Lotse.ps1 -BuildNumber ${{ github.run_number }} -Platform x86
+        run: |
+          ./ci/Build-Lotse.ps1 -BuildNumber 2 -Platform x86
+          git fetch --depth 1 origin main
+          git worktree add ../old FETCH_HEAD
+          Copy-Item ci/Build-Lotse.ps1 ../old/ci/ -Force
+          ../old/ci/Build-Lotse.ps1 -BuildNumber 1 -Platform x86
       - name: Run Lotse
         shell: powershell
-        timeout-minutes: 14
-        run: ./ci/emulator/Test-Lotse.ps1
+        timeout-minutes: 20
+        run: ./ci/emulator/Test-Lotse.ps1 -Apps "old=$(Resolve-Path ../old/dist/Lotse.appx)", "new=$pwd\dist\Lotse.appx"
