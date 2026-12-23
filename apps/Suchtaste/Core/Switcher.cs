@@ -8,12 +8,16 @@ namespace Suchtaste
 {
     /// <summary>
     /// Points the search key at Lotse. The key always starts the Bing app, which hands over to another search provider in regions
-    /// without Bing. So this names Lotse as that provider and switches Bing off for the phone's region, in a copy of the region file.
+    /// without Bing. So this names Lotse as that provider and switches Bing off for the phone's region, in the region files
+    /// that Windows keeps on the data partition. The search may read those. Files of our own next to them were ignored on a Lumia 1020,
+    /// and the emulator does the same when the search has no right to read them.
     /// </summary>
     sealed class Switcher
     {
         public const string SystemFolder = @"C:\Windows\System32\SearchMaps\BingConfiguration";
-        const string DefaultFolder = @"C:\Data\SharedData\BingConfiguration", OwnName = "Suchtaste", Provider = "Lotse";
+        const string DefaultFolder = @"C:\Data\SharedData\BingConfiguration", Originals = "Suchtaste-Original", Provider = "Lotse";
+        /// <summary>Where versions up to 1.0.55 put changed files, and pointed Windows to.</summary>
+        const string FormerFolder = "Suchtaste";
         // Names of the values in the Windows registry.
         const string DefaultProvider = "DefaultProvider", Folder = "BingConfigurationStorageFolder", FolderInUse = "IfConfigurationStorageBaseBuilt",
             BuiltFor = "DefaultConfigurationVersion", Update = "UpdateVersion";
@@ -42,12 +46,11 @@ namespace Suchtaste
             get
             {
                 if (!HasBackup || Text(providers, DefaultProvider) != Provider || Text(own, "Url") != Page || own.Read("AppUri") != null || Number(machine, FolderInUse) == 0) return false;
-                string folder = Text(machine, Folder);
-                if (!folder.EndsWith("\\" + OwnName)) return false;
+                if (Text(machine, Folder).TrimEnd('\\') != BaseFolder()) return false;
                 var files = RegionFiles();
                 foreach (var name in files)
                 {
-                    var data = Native.ReadAll(InUse(folder) + "\\" + name);
+                    var data = Native.ReadAll(InUse(name));
                     if (data == null || !BingOff(data)) return false;
                 }
                 return files.Count > 0;
@@ -64,6 +67,7 @@ namespace Suchtaste
             try
             {
                 add(Native.FolderWriteError(BaseFolder()));
+                foreach (var name in RegionFiles()) if (Native.ReadAll(InUse(name)) != null) add(Native.FileWriteError(InUse(name)));
                 if (RegionFiles().Count == 0) add("Für die Region " + region + " gibt es keine Länderdatei.");
                 Prepare();
                 // Without this number, or with a wrong one, Windows ignores the folder. It writes the number when it first builds the folder.
@@ -91,6 +95,8 @@ namespace Suchtaste
             line(DefaultProvider, () => providers.Read(DefaultProvider));
             line("Url", () => own.Read("Url"));
             line("Sicherung", () => HasBackup ? "ja" : "nein");
+            line("Rechte am Ordner", () => Native.Rights(BaseFolder()));
+            foreach (var file in FilesToExplain()) line(file.Substring(BaseFolder().Length + 1), () => (BingOff(Native.ReadAll(file)) ? "Bing aus, " : "Bing an, ") + Native.Rights(file));
             return text.ToString();
         }
 
@@ -98,7 +104,6 @@ namespace Suchtaste
         {
             var problems = Problems();
             if (problems.Count > 0) throw new Exception(string.Join("\n", problems));
-            string folder = BaseFolder() + "\\" + OwnName;
             var files = Prepare();
             if (!HasBackup)
             {
@@ -111,15 +116,15 @@ namespace Suchtaste
             try
             {
                 Native.CreateFolder(BaseFolder());
-                Native.CreateFolder(folder);
-                Native.CreateFolder(InUse(folder));
-                foreach (var file in files) Native.WriteAll(InUse(folder) + "\\" + file.Key, file.Value);
+                Native.CreateFolder(BaseFolder() + "\\" + Originals);
+                foreach (var file in files) TurnOff(file.Key, file.Value);
                 own.Write("DisplayName", Native.Value.Text(Provider));
                 own.Delete("AppUri"); // from earlier versions of this app
                 own.Write("Url", Native.Value.Text(Page));
-                machine.Write(Folder, Native.Value.Text(folder));
+                machine.Write(Folder, Native.Value.Text(BaseFolder()));
                 machine.Write(FolderInUse, Native.Value.Number(1));
                 providers.Write(DefaultProvider, Native.Value.Text(Provider));
+                RemoveFolder(FormerFolder);
                 if (!IsOn) throw new Exception("Windows hat die Änderungen nicht übernommen.");
             }
             catch (Exception e)
@@ -133,18 +138,20 @@ namespace Suchtaste
         public void SwitchOff()
         {
             if (!HasBackup) throw new Exception("Es gibt keine Sicherung, also auch nichts zurückzusetzen.");
-            string folder = BaseFolder() + "\\" + OwnName;
+            foreach (var name in RegionFiles())
+            {
+                string file = InUse(name);
+                var data = Native.ReadAll(file);
+                var original = Native.ReadAll(Original(name));
+                // Without a backup there was no such file before. And a file that switches Bing on again is a newer one from Windows.
+                if (original != null) { if (data == null || !BingOn(data)) Native.WriteAll(file, original); }
+                else if (data != null && BingOff(data)) Native.DeleteFile(file);
+            }
             Restore(providers, DefaultProvider);
             Restore(machine, FolderInUse);
             Restore(machine, Folder);
-            // Windows may have stored more region files here since.
-            foreach (var sub in Native.List(folder, "*", true))
-            {
-                foreach (var name in Native.List(folder + "\\" + sub, "*.xml")) Native.DeleteFile(folder + "\\" + sub + "\\" + name);
-                Native.DeleteEmptyFolder(folder + "\\" + sub);
-            }
-            foreach (var name in Native.List(folder, "*.xml")) Native.DeleteFile(folder + "\\" + name);
-            Native.DeleteEmptyFolder(folder);
+            RemoveFolder(Originals);
+            RemoveFolder(FormerFolder);
             own.DeleteAll(); // last, because it holds the backup
         }
 
@@ -170,11 +177,52 @@ namespace Suchtaste
             return folder == "" ? DefaultFolder : folder.TrimEnd('\\');
         }
 
-        /// <summary>Where Windows looks inside such a folder: once it has fetched an update, in a subfolder named after that.</summary>
-        static string InUse(string folder)
+        /// <summary>The region file that Windows reads: once it has fetched an update, the one in a subfolder named after that, if there is one.</summary>
+        static string InUse(string name)
         {
-            string update = Text(machine, Update);
-            return update == "" ? folder : folder + "\\" + update;
+            string update = Text(machine, Update), updated = BaseFolder() + "\\" + update + "\\" + name;
+            return update != "" && Native.ReadAll(updated) != null ? updated : BaseFolder() + "\\" + name;
+        }
+
+        /// <summary>Where the unchanged region file is kept.</summary>
+        static string Original(string name) { return BaseFolder() + "\\" + Originals + "\\" + name; }
+
+        static void TurnOff(string name, byte[] changed)
+        {
+            string file = InUse(name);
+            var data = Native.ReadAll(file);
+            // Kept and checked first, so that the original outlasts an interrupted change.
+            if (data != null && BingOn(data))
+            {
+                Native.WriteAll(Original(name), data);
+                if (!(Native.ReadAll(Original(name)) ?? new byte[0]).SequenceEqual(data)) throw new Exception("Die Sicherung von " + name + " ist unvollständig.");
+            }
+            Native.WriteAll(file, changed);
+        }
+
+        static void RemoveFolder(string name)
+        {
+            string folder = BaseFolder() + "\\" + name;
+            foreach (var sub in Native.List(folder, "*", true))
+            {
+                foreach (var file in Native.List(folder + "\\" + sub, "*.xml")) Native.DeleteFile(folder + "\\" + sub + "\\" + file);
+                Native.DeleteEmptyFolder(folder + "\\" + sub);
+            }
+            foreach (var file in Native.List(folder, "*.xml")) Native.DeleteFile(folder + "\\" + file);
+            Native.DeleteEmptyFolder(folder);
+        }
+
+        /// <summary>The region files on this phone, and those of an earlier version of this app. Their rights differ if the search ignored the latter for that.</summary>
+        List<string> FilesToExplain()
+        {
+            var files = new List<string>();
+            try
+            {
+                foreach (var name in RegionFiles().Take(1))
+                    foreach (var file in new[] { InUse(name), BaseFolder() + "\\" + FormerFolder + "\\" + name }) if (Native.ReadAll(file) != null) files.Add(file);
+            }
+            catch (Exception) { } // the lines above name the reason
+            return files;
         }
 
         /// <summary>All languages of the region, because Windows picks one of them by the display language.</summary>
@@ -187,11 +235,12 @@ namespace Suchtaste
         /// <summary>The changed region files, made from the newest version on the phone.</summary>
         Dictionary<string, byte[]> Prepare()
         {
-            bool used = HasBackup ? own.Read(Old + FolderInUse) != null && own.Read(Old + FolderInUse).AsNumber != 0 : Number(machine, FolderInUse) != 0;
             var files = new Dictionary<string, byte[]>();
             foreach (var name in RegionFiles())
             {
-                var data = (used ? Native.ReadAll(InUse(BaseFolder()) + "\\" + name) : null) ?? Native.ReadAll(SystemFolder + "\\" + name);
+                var data = Native.ReadAll(InUse(name));
+                // Changed before, or damaged by an interrupted change: start from the original.
+                if (data == null || !BingOn(data)) data = Native.ReadAll(Original(name)) ?? Native.ReadAll(SystemFolder + "\\" + name);
                 files[name] = TurnBingOff(data, name);
             }
             return files;
@@ -199,10 +248,12 @@ namespace Suchtaste
 
         static readonly Regex search = new Regex("(<SearchEnabled\\b[^>]*\\bvalue\\s*=\\s*\")(true|false)(\")", RegexOptions.IgnoreCase);
 
-        static bool BingOff(byte[] file)
+        static bool BingOff(byte[] file) { return Bing(file) == "false"; }
+        static bool BingOn(byte[] file) { return Bing(file) == "true"; }
+        static string Bing(byte[] file)
         {
             var match = search.Match(Encoding.UTF8.GetString(file, 0, file.Length));
-            return match.Success && match.Groups[2].Value.ToLowerInvariant() == "false";
+            return match.Success ? match.Groups[2].Value.ToLowerInvariant() : null;
         }
 
         static byte[] TurnBingOff(byte[] file, string name)

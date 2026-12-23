@@ -8,7 +8,7 @@
 # Without an update from Bing, like the Lumia 1020 here:
 # real: the app Suchtaste switches by itself, Test-Key.ps1 taps its button.
 # noprovider: Bing is off, but no other provider is set. unreadable: Windows' search may not read the files that switch Bing off.
-# inplace: the files changed where Windows keeps them, instead of in a folder of our own.
+# inplace: the files changed where Windows keeps them, which is what the app Suchtaste does.
 # Version is the number built into BingConfigurationClient.dll: 35 in 8.1, 1011 in Update 1.
 param([Parameter(Mandatory)][ValidateSet('control', 'old', 'fixed', 'default', 'natural', 'alarms', 'plain', 'plaindefault', 'web', 'app', 'untouched', 'real', 'noprovider', 'unreadable', 'inplace')][string]$Case, [int]$Version = 35)
 $ErrorActionPreference = 'Stop'
