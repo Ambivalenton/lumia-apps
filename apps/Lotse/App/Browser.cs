@@ -349,7 +349,7 @@ namespace Lotse
             var stack = new StackPanel { Margin = new Thickness(16, 12, 16, 40) };
             stack.Children.Add(Ui.Heading("Lotse"));
             stack.Children.Add(Ui.Row("Google-Suche", "Mit Vorschlägen und KI-Antwort", search.Open));
-            Tiles(stack, "KI-Chat", new[] { "Gemini|chat:gemini|#4285F4", "Claude|chat:claude|#D97757", "ChatGPT|chat:openai|#10A37F", "Mistral|chat:mistral|#FA500F", "Auftrag an Claude|chat:order|#8C4A32", "Lumia-Apps|https://github.com/" + Repository + "/releases|#444C56" });
+            Tiles(stack, "KI-Chat", new[] { "Gemini|chat:gemini|#4285F4", "Auftrag an Claude|chat:order|#8C4A32", "Lumia-Apps|https://github.com/" + Repository + "/releases|#444C56" });
             Tiles(stack, "Schnell und leicht", new[] { "DuckDuckGo|https://html.duckduckgo.com/html/|#DE5833", "Google|https://www.google.de/|#4285F4", "Wikipedia|https://de.wikipedia.org/|#54595D", "Tagesschau|https://www.tagesschau.de/|#003366", "heise|https://www.heise.de/|#0A5EA8", "Reddit|https://old.reddit.com/r/windowsphone/|#FF4500", "Wetter|https://wttr.in/?0&lang=de|#2D7DD2" });
             if (Store.Bookmarks.Count > 0) Tiles(stack, "Lesezeichen", Store.Bookmarks.Take(12).Select(b => b.Title.Replace('|', ' ') + "|" + b.Url.Replace("|", "%7C") + "|#29506D"));
             home.Children.Add(new ScrollViewer { Content = stack });
@@ -372,7 +372,7 @@ namespace Lotse
                 label.MaxLines = 2;
                 label.VerticalAlignment = VerticalAlignment.Bottom;
                 string url = p[1];
-                var tile = Ui.Tap(label, () => { if (url == "chat:order") Push(chat.Order); else if (url.StartsWith("chat:")) chat.Open(url.Substring(5)); else Open(url); }, new SolidColorBrush(Windows.UI.Color.FromArgb(255, r, g, b)), 8);
+                var tile = Ui.Tap(label, () => { if (url == "chat:order") Push(chat.Order); else if (url == "chat:gemini") chat.Open(); else Open(url); }, new SolidColorBrush(Windows.UI.Color.FromArgb(255, r, g, b)), 8);
                 tile.Margin = new Thickness(3);
                 Grid.SetColumn(tile, n % 3);
                 Grid.SetRow(tile, n / 3);
