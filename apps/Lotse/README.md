@@ -14,16 +14,18 @@ Ein Browser für Windows Phone 8.1. Er zeigt Seiten mit der eingebauten Internet
 | `Core/Engine.cs` | Beantwortet jede Anfrage der Seite. Die Engine geht nie selbst ins Netz, außer in der Darstellung „Original“ |
 | `Core/Chat.cs`, `App/ChatView.cs` | KI-Chat mit Claude, ChatGPT, Gemini und Mistral über deren API, dazu Aufträge an Claude Code |
 | `App/` | Die eigentliche App: Tabs, Menü, Downloads, Dateien, Diagnose |
+| `Core/Search.cs` | Suchmaschinen, Ausweg bei einer Bot-Prüfung von Google und Start über die Suchtaste (`lotse:suche?q=…`) |
 | `Assets/lite.txt` | Seiten mit leichter Ausgabe. Eine Zeile ergänzt eine weitere Seite |
 
 ## KI-Chat
 
-Die Webseiten der KI-Anbieter prüfen, ob der Browser aktuell ist. claude.ai lässt die alte Engine deshalb nicht hinein. Der eingebaute Chat braucht stattdessen einen API-Schlüssel des Anbieters. Die Nutzung wird getrennt von einem Abo abgerechnet. Schlüssel liegen im Tresor des Handys.
+Die Webseiten der KI-Anbieter prüfen, ob der Browser aktuell ist. claude.ai lässt die alte Engine deshalb nicht hinein. Der eingebaute Chat braucht stattdessen einen API-Schlüssel des Anbieters. Bei Gemini gibt es ihn kostenlos mit einer Tagesgrenze, Google darf die Texte daraus dann zum Verbessern seiner Produkte nutzen. Bei den anderen wird die Nutzung getrennt von einem Abo abgerechnet. Schlüssel liegen im Tresor des Handys.
 
 „Auftrag an Claude“ startet eine geplante Aufgabe von Claude Code über ihren [API-Auslöser](https://code.claude.com/docs/en/routines). Ihr gespeicherter Auftrag muss sagen, dass sie die Anweisung im Block `routine-fire-payload` ausführen soll. Die Funktion ist bei Anthropic noch eine Vorschau.
 
 ## Grenzen
 
+- Wikipedia und DuckDuckGo bekommen den echten Namen „Lotse“ genannt. Wer sich dort als Chrome ausgibt, gilt als Bot.
 - Seiten hinter einer Bot-Prüfung wie der von Cloudflare gehen oft nicht.
 - `Proxy` ist nur nachgebildet: Neue Eigenschaften bemerkt er erst beim nächsten Zugriff.
 - Shadow DOM fehlt, Seiten aus Webkomponenten bleiben deshalb teilweise ohne Gestaltung.

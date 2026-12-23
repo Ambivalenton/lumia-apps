@@ -278,7 +278,10 @@ namespace Lotse.Core
                 .Append(",frame:").Append(TopUrl == Url ? "0" : "1").Append(",ua:").Append(Json.Text(engine.Http.AgentFor(Url))).Append("}</script>");
             foreach (var file in Mode == PageMode.Modern ? new[] { "polyfills.js", "shim.js" } : new[] { "shim.js" })
                 html.Append("<script src=\"/a/").Append(engine.AssetVersion).Append('/').Append(file).Append("\"></script>");
-            html.Append("<link rel=\"stylesheet\" href=\"/a/").Append(engine.AssetVersion).Append("/page.css\">").Append(Marker);
+            html.Append("<link rel=\"stylesheet\" href=\"/a/").Append(engine.AssetVersion).Append("/page.css\">");
+            // Bing's AI answer only comes by script; without it an empty frame would push the results off the screen.
+            if (Mode == PageMode.Fast) html.Append("<style>#copans_container{display:none!important}</style>");
+            html.Append(Marker);
         }
 
         /// <summary>

@@ -15,9 +15,7 @@ namespace Lotse.Core
             new SearchEngine { Id = "google", Name = "Google", Prefix = "https://www.google.de/search?q=" },
             new SearchEngine { Id = "bing", Name = "Bing", Prefix = "https://www.bing.com/search?setlang=de&q=" },
             new SearchEngine { Id = "brave", Name = "Brave", Prefix = "https://search.brave.com/search?q=" },
-            new SearchEngine { Id = "qwant", Name = "Qwant", Prefix = "https://www.qwant.com/?l=de&q=" },
-            new SearchEngine { Id = "yahoo", Name = "Yahoo", Prefix = "https://de.search.yahoo.com/search?p=" },
-            new SearchEngine { Id = "startpage", Name = "Startpage", Prefix = "https://www.startpage.com/do/search?q=" }
+            new SearchEngine { Id = "yahoo", Name = "Yahoo", Prefix = "https://de.search.yahoo.com/search?p=" }
         };
 
         public static SearchEngine For(string id) { return All.FirstOrDefault(e => e.Id == id) ?? All[0]; }
@@ -49,6 +47,21 @@ namespace Lotse.Core
             if (at < 0) return null;
             string found = url.Substring(at + 1).Split('&').FirstOrDefault(p => p.StartsWith(name + "="));
             return found == null || found.Length == name.Length + 1 ? null : found.Substring(name.Length + 1);
+        }
+
+        /// <summary>
+        /// Reads a start from outside: lotse:suche?q=words, or aktion=suche&amp;q=words as the app for the search key
+        /// sends it, with or without an address in front. Null: not a search. Empty: open the search field.
+        /// </summary>
+        public static string FromOutside(string text)
+        {
+            text = (text ?? "").Replace("&amp;", "&");
+            if (!text.StartsWith("lotse:suche", StringComparison.OrdinalIgnoreCase) && text.IndexOf("aktion=suche", StringComparison.OrdinalIgnoreCase) < 0) return null;
+            string words = Parameter("?" + text.Substring(text.IndexOf('?') + 1), "q");
+            if (words == null || words == "{searchTerms}") return "";
+            words = words.Replace('+', ' ');
+            try { words = Uri.UnescapeDataString(words); } catch (FormatException) { }
+            return Uri.EscapeDataString(words.Trim());
         }
 
         /// <summary>Google asks for a proof that a human is searching.</summary>

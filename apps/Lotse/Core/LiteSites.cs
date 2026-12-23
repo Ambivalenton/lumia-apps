@@ -25,7 +25,7 @@ namespace Lotse.Core
         static readonly HashSet<string> plain = new HashSet<string> { "wikipedia.org", "wiktionary.org", "duckduckgo.com" };
 
         /// <summary>Sites that show everything without their scripts and open much faster that way.</summary>
-        public static bool WorksWithoutScripts(string url) { return plain.Contains(Urls.Site(Urls.Host(url))); }
+        public static bool WorksWithoutScripts(string url) { var engine = SearchEngine.Of(url); return engine != null ? engine.Id != "google" : plain.Contains(Urls.Site(Urls.Host(url))); }
 
         public int Count { get { return sites.Count; } }
 

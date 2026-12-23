@@ -251,6 +251,8 @@ static class Program
             line = name + " | " + t.ElapsedMilliseconds + " ms | compile " + (engine.TranslationTime - before) + " ms | blocked " + page.Blocked + " | text " + text.Length + " | " + page.Title + " | " + page.Url +
                 "\n    " + text.Substring(0, Math.Min(220, text.Length));
             string errors = Eval("(window.__lo&&__lo.errors||[]).slice(0,6).join('\\n    E ')");
+            // Where the first parts of the page are, and what is wider than the screen.
+            if (dump) line += "\n    G " + Eval("(function(){var w=document.documentElement.clientWidth,out=[],all=document.querySelectorAll('body,body *'),i,r,c;function say(e){r=e.getBoundingClientRect();c=getComputedStyle(e);return e.tagName+'#'+e.id+'.'+String(e.className).slice(0,50)+' '+[r.left,r.top,r.width,r.height].map(Math.round)+' '+c.display+' '+c.position+' '+c.visibility+' '+c.opacity+' '+c.width+' '+c.maxWidth+' '+c.boxSizing}for(i=0;i<all.length&&i<14;i++)out.push(say(all[i]));[100,300,500].forEach(function(y){var e=document.elementFromPoint(150,y);out.push('at '+y+' '+(e?say(e):''))});for(i=0;i<all.length&&out.length<34;i++){r=all[i].getBoundingClientRect();if(r.right>w+2&&r.width>0)out.push('wide '+say(all[i]))}return out.join('\\n    G ')})()");
             if (dump) line += "\n    S " + Eval("[].map.call(document.styleSheets,function(s){try{return (s.href||'style').slice(-60)+' '+s.cssRules.length+' '+(s.cssRules.length?s.cssRules[s.cssRules.length-1].cssText.slice(0,80):'')}catch(e){return String(e)}}).join('\\n    S ')");
             if (errors != "") line += "\n    E " + errors;
         }

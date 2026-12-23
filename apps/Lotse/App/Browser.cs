@@ -245,16 +245,17 @@ namespace Lotse
             if (tab == active) Offer("Google zeigt gerade keine Treffer. Hier tippen, um dasselbe mit " + SearchEngine.All[0].Name + " zu suchen.", () => Open(SearchEngine.All[0].Prefix + query));
         }
 
-        /// <summary>Starts from outside, for example from the search key: lotse:suche or lotse:suche?q=words.</summary>
+        /// <summary>Starts from outside, for example from the search key.</summary>
         public void Command(string text)
         {
-            if (!text.StartsWith("lotse:suche")) return;
-            int at = text.IndexOf("?q=", StringComparison.Ordinal);
-            string query = at < 0 ? "" : text.Substring(at + 3);
-            if (query != "") { Open(Searcher.Prefix + Uri.EscapeDataString(Uri.UnescapeDataString(query.Replace('+', ' ')))); return; }
+            Device.Log("Start von außen: " + text);
+            string query = SearchEngine.FromOutside(text);
+            if (query == null) return;
+            if (query != "") { Open(Searcher.Prefix + query); return; }
             ShowHome();
             address.Text = "";
-            Focus(address);
+            // The keyboard only comes once the page is on the screen.
+            var ignored = Dispatcher.RunAsync(CoreDispatcherPriority.Low, () => Focus(address));
         }
 
         public async void Status(string text)
