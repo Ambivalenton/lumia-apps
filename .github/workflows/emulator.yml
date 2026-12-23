@@ -5,21 +5,25 @@ on:
     paths: [".github/workflows/emulator.yml", "ci/emulator/**"]
 permissions:
   contents: read
+concurrency:
+  group: emulator-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  probe:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2022, windows-2025]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+  emulator:
+    runs-on: windows-2022
+    timeout-minutes: 40
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: emulator
+          key: wp81-emulator-${{ hashFiles('ci/emulator/Get-Emulator.ps1') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        shell: powershell
+        run: ./ci/emulator/Get-Emulator.ps1 -Destination "$pwd\emulator"
       - shell: powershell
-        run: |
-          Get-WindowsFeature Hyper-V*, *Hyp* | Format-Table Name, InstallState
-          Get-WindowsOptionalFeature -Online | Where-Object { $_.FeatureName -match 'Hyp|VirtualM' } | Format-Table FeatureName, State
-          bcdedit /enum '{current}' | Select-String hyper
-          Get-Service vmms, vmcompute, hvhost -ErrorAction Continue | Format-Table Name, Status
-          systeminfo | Select-String -Context 0,4 'Hyper-V'
-          Get-PSDrive -PSProvider FileSystem | Format-Table Name, Used, Free
-          try { New-VM -Name probe -MemoryStartupBytes 512MB -Generation 1 -NoVHD -ErrorAction Stop; Start-VM probe -ErrorAction Stop; Start-Sleep 5; Get-VM probe | Format-List Name, State, Uptime, Status } catch { "VM: $_" }
+        run: ./ci/emulator/Install-Emulator.ps1 -Packages "$pwd\emulator"
+      - name: Look
+        shell: powershell
+        run: ./ci/emulator/Look.ps1
