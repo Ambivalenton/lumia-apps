@@ -51,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [control, old, fixed, default, app]
+        case: [control, old, fixed, default, natural]
     runs-on: windows-2022
     timeout-minutes: 40
     steps:

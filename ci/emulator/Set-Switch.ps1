@@ -1,9 +1,10 @@
 # Changes the emulator's image before its first start, the way the app Suchtaste changes a phone.
-# control: nothing. old: as in build 36. fixed, default: as now, with both forms of the address.
-# app: only prepares a phone like Erik's and gives apps the right to write, so that Suchtaste itself can switch.
-param([Parameter(Mandatory)][ValidateSet('control', 'old', 'fixed', 'default', 'app')][string]$Case)
+# The region becomes Germany, because Cortana takes the key in the USA.
+# control: nothing else. old: as in build 36. fixed, default: as now, with both forms of the address.
+# natural: Ukraine, where Windows itself does without Bing, with Lotse as the search provider.
+param([Parameter(Mandatory)][ValidateSet('control', 'old', 'fixed', 'default', 'natural')][string]$Case)
 $ErrorActionPreference = 'Stop'
-if ($Case -eq 'control') { return }
+$switched = $Case -in 'old', 'fixed', 'default'
 $image = "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows Phone\v8.1\Emulation\Images\flash.vhd"
 Set-ItemProperty $image IsReadOnly $false
 $disk = Mount-VHD $image -Passthru | Get-Disk
@@ -23,7 +24,7 @@ New-Item -ItemType Directory -Force "$base\$update" | Out-Null
 Copy-Item "$system\SearchMaps\BingConfiguration\*.xml" $base
 Copy-Item "$system\SearchMaps\BingConfiguration\*.xml" "$base\$update"
 $folder = 'C:\Data\SharedData\BingConfiguration'
-if ($Case -ne 'app') {
+if ($switched) {
     $own = if ($Case -eq 'old') { "$base\Suchtaste" } else { "$base\Suchtaste\$update" }
     New-Item -ItemType Directory -Force $own | Out-Null
     foreach ($file in Get-ChildItem "$system\SearchMaps\BingConfiguration\*.xml") {
@@ -34,25 +35,18 @@ if ($Case -ne 'app') {
 }
 
 function Invoke-Reg { & reg.exe $args | Out-Null; if ($LASTEXITCODE -ne 0) { throw "reg $args failed" } }
-function Open-ToApps([string]$Key) {
-    $acl = Get-Acl "Registry::$Key"
-    foreach ($sid in 'S-1-1-0', 'S-1-15-2-1') {
-        $acl.AddAccessRule((New-Object Security.AccessControl.RegistryAccessRule (New-Object Security.Principal.SecurityIdentifier $sid), 'FullControl', 'ContainerInherit', 'None', 'Allow'))
-    }
-    Set-Acl "Registry::$Key" $acl
-}
 Invoke-Reg load HKLM\WpSystem "$system\config\SYSTEM"
 $key = 'HKLM\WpSystem\SearchMaps\Configuration'
 Invoke-Reg add $key /f /v DefaultConfigurationVersion /t REG_DWORD /d 35 # the number built into 8.1 RTM
 Invoke-Reg add $key /f /v UpdateVersion /t REG_SZ /d $update
 Invoke-Reg add $key /f /v IfConfigurationStorageBaseBuilt /t REG_DWORD /d 1
 Invoke-Reg add $key /f /v BingConfigurationStorageFolder /t REG_SZ /d $folder
-if ($Case -eq 'app') { Open-ToApps 'HKEY_LOCAL_MACHINE\WpSystem\SearchMaps\Configuration' }
 foreach ($hive in 'C:\image\main\Users\Default\NTUSER.DAT', "$system\config\DEFAULT") {
     Invoke-Reg load HKLM\WpUser $hive
+    $region = 'HKLM\WpUser\Control Panel\International'
+    Invoke-Reg add "$region\Geo" /f /v Nation /t REG_SZ /d $(if ($Case -eq 'natural') { 241 } else { 94 })
     $key = 'HKLM\WpUser\Software\Microsoft\Internet Explorer\SearchProviders'
-    if ($Case -eq 'app') { Open-ToApps 'HKEY_LOCAL_MACHINE\WpUser\Software\Microsoft\Internet Explorer\SearchProviders' }
-    else {
+    if ($Case -ne 'control') {
         $page = if ($Case -eq 'default') { '_default' } else { 'App' }
         Invoke-Reg add $key /f /v DefaultProvider /t REG_SZ /d Lotse
         Invoke-Reg add "$key\Lotse" /f /v DisplayName /t REG_SZ /d Lotse
@@ -64,8 +58,5 @@ foreach ($hive in 'C:\image\main\Users\Default\NTUSER.DAT', "$system\config\DEFA
 }
 [GC]::Collect(); [GC]::WaitForPendingFinalizers()
 Invoke-Reg unload HKLM\WpSystem
-if ($Case -eq 'app') {
-    foreach ($sid in '*S-1-1-0', '*S-1-15-2-1') { icacls $base /grant "${sid}:(OI)(CI)F" /T /Q | Write-Host }
-}
 Dismount-VHD $image
 Write-Host "Prepared: $Case"

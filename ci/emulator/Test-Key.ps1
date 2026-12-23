@@ -16,11 +16,6 @@ function Press-Search([string]$Name) {
 Invoke-Limited $deploy "/installlaunch `"$dist\Lotse.appx`" /targetdevice:1" 400
 Start-Sleep 45
 Save-Desktop "$Case-lotse"
-if ($Case -eq 'app') {
-    Invoke-Limited $deploy "/installlaunch `"$dist\Suchtaste.appx`" /targetdevice:1" 200
-    Start-Sleep 15
-    Save-Desktop "$Case-suchtaste"
-}
 Press-Search 'key'
 Get-VM | ForEach-Object { Write-Host "$($_.Name) $($_.State) $($_.Uptime)"; Restart-VM $_ -Force }
 Start-Sleep 150
