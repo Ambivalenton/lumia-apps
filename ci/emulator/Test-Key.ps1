@@ -25,8 +25,10 @@ Start-Sleep 45
 Save-Desktop "$Case-lotse"
 if ($Case -eq 'clock') {
     # As after an outage: the phone starts with an old date. The phone takes its time from this machine.
+    # Restart-VM counts its time limit by the clock and fails once that jumps, so this resets the phone directly.
     Set-Date (Get-Date).AddYears(-10) | Out-Null
-    Get-VM | ForEach-Object { Restart-VM $_ -Force }
+    Get-WmiObject -Namespace root\virtualization\v2 -Class Msvm_ComputerSystem -Filter "Caption='Virtual Machine'" |
+        ForEach-Object { Write-Host "Reset: $($_.RequestStateChange(11).ReturnValue)" }
     Start-Sleep 150
     Save-Desktop "$Case-old-date"
     Press-Search 'old-date-key'
