@@ -53,7 +53,8 @@ namespace Lotse
         int probes;
         Action offer;
 
-        SearchEngine Searcher { get { return SearchEngine.For(Store.Get("search", "ddg")); } }
+        /// <summary>The search engine for the address bar, the search field and the search key.</summary>
+        public SearchEngine Searcher { get { return SearchEngine.For(Store.Get("search", "ddg")); } }
 
         public Browser(StorageFolder folder, StorageFolder downloads)
         {
@@ -68,6 +69,8 @@ namespace Lotse
                 Lite = new LiteSites(Device.ReadText("lite.txt")), UseLite = Store.On("lite", true), BlockAds = Store.On("ads", true),
                 ViewportWidth = bounds.Width, ViewportHeight = bounds.Height - 80, AssetVersion = version.Major + "." + version.Minor + "." + version.Build
             };
+            // Up to 1.0.63 the search key always led to Google, which showed no results on the Lumia.
+            if (!Store.On("search-reset", false)) { Store.Set("search", SearchEngine.All[0].Id); Store.Set("search-reset", true); }
             foreach (var site in Store.Get("allowed", "").Split(' ')) if (site != "") Engine.Allowed.Add(site);
             Engine.Http.BlockThirdPartyCookies = Store.On("cookies3", true);
             Downloads = new Downloads(this, downloads);
@@ -267,7 +270,7 @@ namespace Lotse
             Device.Log("Start von außen: " + text);
             string query = SearchEngine.FromOutside(text);
             if (query == null) return;
-            if (query != "") { Open(SearchEngine.For("google").Prefix + query); return; }
+            if (query != "") { Open(Searcher.Prefix + query); return; }
             CloseScreens();
             search.Open();
         }
@@ -348,7 +351,7 @@ namespace Lotse
             home.Children.Clear();
             var stack = new StackPanel { Margin = new Thickness(16, 12, 16, 40) };
             stack.Children.Add(Ui.Heading("Lotse"));
-            stack.Children.Add(Ui.Row("Google-Suche", "Mit Vorschlägen und KI-Antwort", search.Open));
+            stack.Children.Add(Ui.Row("Suche", "Mit Vorschlägen und KI-Antwort", search.Open));
             Tiles(stack, "KI-Chat", new[] { "Gemini|chat:gemini|#4285F4", "Auftrag an Claude|chat:order|#8C4A32", "Lumia-Apps|https://github.com/" + Repository + "/releases|#444C56" });
             Tiles(stack, "Schnell und leicht", new[] { "DuckDuckGo|https://html.duckduckgo.com/html/|#DE5833", "Google|https://www.google.de/|#4285F4", "Wikipedia|https://de.wikipedia.org/|#54595D", "Tagesschau|https://www.tagesschau.de/|#003366", "heise|https://www.heise.de/|#0A5EA8", "Reddit|https://old.reddit.com/r/windowsphone/|#FF4500", "Wetter|https://wttr.in/?0&lang=de|#2D7DD2" });
             if (Store.Bookmarks.Count > 0) Tiles(stack, "Lesezeichen", Store.Bookmarks.Take(12).Select(b => b.Title.Replace('|', ' ') + "|" + b.Url.Replace("|", "%7C") + "|#29506D"));

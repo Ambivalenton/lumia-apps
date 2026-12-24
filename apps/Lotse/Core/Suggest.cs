@@ -10,8 +10,8 @@ namespace Lotse.Core
         /// <summary>Asked in this order. Both answer in the format that browsers use for this.</summary>
         static readonly string[] services =
         {
-            "https://www.google.com/complete/search?client=firefox&hl=de&ie=utf-8&oe=utf-8&q=",
-            "https://duckduckgo.com/ac/?type=list&kl=de-de&q="
+            "https://duckduckgo.com/ac/?type=list&kl=de-de&q=",
+            "https://www.google.com/complete/search?client=firefox&hl=de&ie=utf-8&oe=utf-8&q="
         };
 
         /// <summary>Empty when nobody answers, because the search works without suggestions too.</summary>

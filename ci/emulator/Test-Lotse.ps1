@@ -74,6 +74,17 @@ foreach ($app in $Apps) {
     Save-Desktop "$name-gemini"
     Touch-Phone 391 637 # Back key
     Start-Sleep 3
+    Touch-Phone 500 212 # search field
+    Start-Sleep 6
+    Save-Desktop "$name-search"
+    foreach ($key in 520, 460, 520, 460) { Touch-Phone $key 480; Start-Sleep 1 } # letters of the upper row
+    Start-Sleep 6
+    Save-Desktop "$name-typed"
+    Touch-Phone 640 592 # Enter
+    Start-Sleep 30
+    Save-Desktop "$name-results"
+    Touch-Phone 373 124 # home
+    Start-Sleep 3
     Touch-Phone 600 386 # Wikipedia
     Start-Sleep 40
     Save-Desktop "$name-wikipedia"

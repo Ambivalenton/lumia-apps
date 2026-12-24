@@ -10,7 +10,7 @@ using Windows.UI.Xaml.Input;
 
 namespace Lotse
 {
-    /// <summary>The search field that the search key of the phone opens. It leads to Google or to an answer by Gemini.</summary>
+    /// <summary>The search field that the search key of the phone opens. It leads to the chosen search engine or to an answer by Gemini.</summary>
     class SearchView
     {
         readonly Browser browser;
@@ -28,21 +28,20 @@ namespace Lotse
 
         void Show()
         {
-            var s = browser.NewScreen("Google-Suche");
+            var s = browser.NewScreen("Suche");
             var scope = new InputScope();
             scope.Names.Add(new InputScopeName(InputScopeNameValue.Search));
             var box = new TextBox { Text = typed, PlaceholderText = "Was suchst du?", RequestedTheme = ElementTheme.Dark, FontSize = 20, InputScope = scope, Margin = new Thickness(0, 0, 0, 10) };
-            box.KeyDown += (o, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; Search("google", box.Text); } };
+            box.KeyDown += (o, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; Search(box.Text); } };
             // The keyboard only comes once the field is on the screen.
             box.Loaded += (o, e) => { box.Select(box.Text.Length, 0); box.Focus(FocusState.Programmatic); };
             s.Children.Add(box);
             var ways = new StackPanel();
-            ways.Children.Add(Ui.Row("Mit Google suchen", null, () => Search("google", box.Text)));
+            ways.Children.Add(Ui.Row("Mit " + browser.Searcher.Name + " suchen", null, () => Search(box.Text)));
             ways.Children.Add(Ui.Row("KI-Antwort", "Gemini sucht bei Google und fasst zusammen", () => Ask(box.Text)));
             s.Children.Add(ways);
             var list = new StackPanel { Margin = new Thickness(0, 10, 0, 10) };
             s.Children.Add(list);
-            s.Children.Add(Ui.Row("Mit " + SearchEngine.All[0].Name + " suchen", "Leichter, falls Google hakt", () => Search(SearchEngine.All[0].Id, box.Text)));
             box.TextChanged += (o, e) => { if (box.Text != typed) { typed = box.Text; Fill(list, box); } };
             Fill(list, box);
         }
@@ -65,17 +64,17 @@ namespace Lotse
             foreach (var item in words)
             {
                 string word = item;
-                list.Children.Add(Ui.Row(word, null, () => Search("google", word), "\uE104", () => { box.Text = word + " "; box.Select(box.Text.Length, 0); box.Focus(FocusState.Programmatic); }));
+                list.Children.Add(Ui.Row(word, null, () => Search(word), "\uE104", () => { box.Text = word + " "; box.Select(box.Text.Length, 0); box.Focus(FocusState.Programmatic); }));
             }
         }
 
-        void Search(string engine, string text)
+        void Search(string text)
         {
             text = text.Trim();
             if (text == "") return;
             turn++;
             browser.Store.Searched(text);
-            browser.Open(SearchEngine.For(engine).Prefix + Uri.EscapeDataString(text));
+            browser.Open(browser.Searcher.Prefix + Uri.EscapeDataString(text));
         }
 
         void Ask(string text)
@@ -117,7 +116,7 @@ namespace Lotse
                 {
                     done = true;
                     output.Text = e.GetBaseException().Message;
-                    s.Children.Add(Ui.Row("Stattdessen mit Google suchen", null, () => Search("google", question)));
+                    s.Children.Add(Ui.Row("Stattdessen mit " + browser.Searcher.Name + " suchen", null, () => Search(question)));
                     return;
                 }
             }
@@ -132,7 +131,7 @@ namespace Lotse
             }
             if (answer.Sources.Count > 0) s.Children.Add(Ui.Heading("Quellen"));
             foreach (var source in answer.Sources) { string url = source.Url; s.Children.Add(Ui.Row(source.Title, null, () => browser.Open(url))); }
-            s.Children.Add(Ui.Row("Alle Treffer bei Google", null, () => Search("google", question)));
+            s.Children.Add(Ui.Row("Alle Treffer bei " + browser.Searcher.Name, null, () => Search(question)));
         }
     }
 }
