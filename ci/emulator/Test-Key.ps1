@@ -23,6 +23,19 @@ if ($Case -eq 'web') {
 Invoke-Limited $deploy "/installlaunch `"$dist\Lotse.appx`" /targetdevice:1" 400
 Start-Sleep 45
 Save-Desktop "$Case-lotse"
+if ($Case -eq 'clock') {
+    # As after an outage: the phone starts with an old date. The phone takes its time from this machine.
+    Set-Date (Get-Date).AddYears(-10) | Out-Null
+    Get-VM | ForEach-Object { Restart-VM $_ -Force }
+    Start-Sleep 150
+    Save-Desktop "$Case-old-date"
+    Press-Search 'old-date-key'
+    Touch-Phone 433 584 # the left button, "recommended" where Internet Explorer asks
+    Start-Sleep 25
+    Save-Desktop "$Case-old-date-tapped"
+    Set-Date (Get-Date).AddYears(10) | Out-Null
+    Start-Sleep 60
+}
 Press-Search 'key'
 Touch-Phone 433 584 # the left button, "recommended" where Internet Explorer asks
 Start-Sleep 25
