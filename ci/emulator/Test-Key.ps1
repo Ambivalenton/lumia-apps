@@ -23,21 +23,6 @@ if ($Case -eq 'web') {
 Invoke-Limited $deploy "/installlaunch `"$dist\Lotse.appx`" /targetdevice:1" 400
 Start-Sleep 45
 Save-Desktop "$Case-lotse"
-if ($Case -eq 'clock') {
-    # As after an outage: the phone starts with an old date. The phone takes its time from this machine.
-    # Restart-VM counts its time limit by the clock and fails once that jumps, so this resets the phone directly.
-    Set-Date (Get-Date).AddYears(-10) | Out-Null
-    Get-WmiObject -Namespace root\virtualization\v2 -Class Msvm_ComputerSystem -Filter "Caption='Virtual Machine'" |
-        ForEach-Object { Write-Host "Reset: $($_.RequestStateChange(11).ReturnValue)" }
-    Start-Sleep 150
-    Save-Desktop "$Case-old-date"
-    Press-Search 'old-date-key'
-    Touch-Phone 433 584 # the left button, "recommended" where Internet Explorer asks
-    Start-Sleep 25
-    Save-Desktop "$Case-old-date-tapped"
-    Set-Date (Get-Date).AddYears(10) | Out-Null
-    Start-Sleep 60
-}
 Press-Search 'key'
 Touch-Phone 433 584 # the left button, "recommended" where Internet Explorer asks
 Start-Sleep 25

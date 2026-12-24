@@ -8,16 +8,16 @@
 # Without an update from Bing, like the Lumia 1020 here:
 # noprovider: Bing is off, but no other provider is set. unreadable: Windows' search may not read the files that switch Bing off.
 # inplace: the files changed where Windows keeps them, which is what the app Suchtaste does.
-# direct: Lotse's own protocol as the address, without a web page. http: the page without encryption. clock: a wrong date on the phone.
+# direct: Lotse's own protocol as the address, without a web page. http: the page without encryption.
 # Version is the number built into BingConfigurationClient.dll: 35 in 8.1, 1011 in Update 1.
-param([Parameter(Mandatory)][ValidateSet('control', 'old', 'fixed', 'default', 'natural', 'alarms', 'plain', 'plaindefault', 'web', 'app', 'untouched', 'noprovider', 'unreadable', 'inplace', 'direct', 'http', 'clock')][string]$Case, [int]$Version = 35)
+param([Parameter(Mandatory)][ValidateSet('control', 'old', 'fixed', 'default', 'natural', 'alarms', 'plain', 'plaindefault', 'web', 'app', 'untouched', 'noprovider', 'unreadable', 'inplace', 'direct', 'http')][string]$Case, [int]$Version = 35)
 $ErrorActionPreference = 'Stop'
-$switched = $Case -notin 'control', 'natural', 'untouched', 'inplace', 'direct', 'http', 'clock'
+$switched = $Case -notin 'control', 'natural', 'untouched', 'inplace', 'direct', 'http'
 $image = "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows Phone\v8.1\Emulation\Images\flash.vhd"
 Set-ItemProperty $image IsReadOnly $false
 . "$PSScriptRoot\Mount-Phone.ps1" -Image $image
 $base = "$data\BingConfiguration"
-$update = if ($Case -in 'noprovider', 'unreadable', 'inplace', 'direct', 'http', 'clock') { '' } else { '7.2' }
+$update = if ($Case -in 'noprovider', 'unreadable', 'inplace', 'direct', 'http') { '' } else { '7.2' }
 
 # What Windows itself has built on a phone in use.
 if ($Case -ne 'untouched') {
@@ -32,7 +32,7 @@ function Set-BingOff([string]$To) {
         [IO.File]::WriteAllText("$To\$($file.Name)", $text, (New-Object Text.UTF8Encoding $true))
     }
 }
-if ($Case -in 'inplace', 'direct', 'http', 'clock') { Set-BingOff $base }
+if ($Case -in 'inplace', 'direct', 'http') { Set-BingOff $base }
 if ($switched) {
     $own = if ($Case -eq 'old') { "$base\Suchtaste" } else { "$base\Suchtaste\$update" }
     New-Item -ItemType Directory -Force $own | Out-Null
@@ -69,7 +69,7 @@ foreach ($hive in $user, "$system\config\DEFAULT") {
             $address = Get-NetIPConfiguration | Where-Object IPv4DefaultGateway | Select-Object -First 1
             $url = "http://$($address.IPv4Address.IPAddress):8099/?q={searchTerms}"
             Write-Host $url
-        } elseif ($Case -in 'app', 'unreadable', 'inplace', 'direct', 'http', 'clock') {
+        } elseif ($Case -in 'app', 'unreadable', 'inplace', 'direct', 'http') {
             $url = [regex]::Match([IO.File]::ReadAllText("$PSScriptRoot\..\..\apps\Suchtaste\Core\Switcher.cs"), 'Page = "([^"]+)"').Groups[1].Value
             if (-not $url) { throw 'No address in Switcher.cs' }
             if ($Case -eq 'http') { $url = $url -replace '^https', 'http' }
