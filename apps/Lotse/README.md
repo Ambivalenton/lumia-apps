@@ -13,7 +13,7 @@ Ein Browser für Windows Phone 8.1. Er zeigt Seiten mit der eingebauten Internet
 | `Web/shim.js` | Ergänzt fehlende Browserfunktionen wie `fetch`, Module und `history` |
 | `Core/Engine.cs` | Beantwortet jede Anfrage der Seite. Die Engine geht nie selbst ins Netz, außer in der Darstellung „Original“ |
 | `Core/Chat.cs`, `App/ChatView.cs` | KI-Chat mit Gemini über dessen API, dazu Aufträge an Claude Code |
-| `App/SearchView.cs`, `Core/Suggest.cs`, `Core/Answer.cs` | Das Suchfeld der Suchtaste mit Vorschlägen von Google und KI-Antworten |
+| `App/SearchView.cs`, `Core/Suggest.cs`, `Core/Answer.cs` | Das Suchfeld der Suchtaste mit Vorschlägen und KI-Antworten |
 | `App/` | Die eigentliche App: Tabs, Menü, Downloads, Dateien, Diagnose |
 | `Core/Search.cs` | Suchmaschinen, Ausweg bei einer Bot-Prüfung von Google und Start über die Suchtaste (`lotse:suche?q=…`) |
 | `Assets/lite.txt` | Seiten mit leichter Ausgabe. Eine Zeile ergänzt eine weitere Seite |
@@ -26,7 +26,7 @@ Die Webseiten der KI-Anbieter prüfen, ob der Browser aktuell ist. claude.ai lä
 
 ## Suche
 
-Die Suchtaste (siehe [Suchtaste](../Suchtaste/README.md)) und die Startseite öffnen ein eigenes Suchfeld. Enter führt zu Google. Vorschläge kommen beim Tippen von Google, ersatzweise von DuckDuckGo, der getippte Text geht also schon vorher dorthin.
+Die Suchtaste (siehe [Suchtaste](../Suchtaste/README.md)) und die Startseite öffnen ein eigenes Suchfeld. Enter führt zur eingestellten Suchmaschine, ab Werk DuckDuckGo, weil Google auf dem Lumia keine Treffer zeigte. Vorschläge kommen beim Tippen von DuckDuckGo, ersatzweise von Google, der getippte Text geht also schon vorher dorthin.
 
 „KI-Antwort“ fragt Gemini mit Google-Suche über dieselbe API wie der Chat und braucht dessen Schlüssel. Googles eigener KI-Modus setzt einen heutigen Browser voraus. Welche Modelle ohne Abrechnung suchen dürfen, ändert Google immer wieder. Lotse probiert deshalb mehrere und antwortet sonst ohne Websuche, mit einem Hinweis darunter. Quellen und Googles Suchlinks unter der Antwort verlangen Googles Bedingungen.
 
