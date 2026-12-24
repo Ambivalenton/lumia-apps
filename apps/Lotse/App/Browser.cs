@@ -49,6 +49,8 @@ namespace Lotse
         readonly Grid home = new Grid { Background = Ui.Back };
         readonly List<Action> screens = new List<Action>(); // for the Back key: how to show the previous screen
         readonly HashSet<string> probed = new HashSet<string>();
+        // Takes the focus when a screen closes. Otherwise it would move to the address bar, whose keyboard covers the page.
+        readonly ContentControl rest = new ContentControl { IsTabStop = true, Width = 1, Height = 1, Opacity = 0, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
         bool typing;
         int probes;
         Action offer;
@@ -129,6 +131,7 @@ namespace Lotse
             middle.Children.Add(statusBox);
             Grid.SetRowSpan(screen, 2);
             Children.Add(screen);
+            Children.Add(rest);
 
             HardwareButtons.BackPressed += async (s, e) =>
             {
@@ -388,8 +391,8 @@ namespace Lotse
         // ---- screens ----
 
         public void Push(Action show) { screens.Add(show); show(); }
-        public void Pop() { screens.RemoveAt(screens.Count - 1); if (screens.Count == 0) screen.Visibility = Visibility.Collapsed; else screens[screens.Count - 1](); Refresh(); }
-        void CloseScreens() { screens.Clear(); screen.Children.Clear(); screen.Visibility = Visibility.Collapsed; }
+        public void Pop() { Focus(rest); screens.RemoveAt(screens.Count - 1); if (screens.Count == 0) screen.Visibility = Visibility.Collapsed; else screens[screens.Count - 1](); Refresh(); }
+        void CloseScreens() { if (screens.Count > 0) Focus(rest); screens.Clear(); screen.Children.Clear(); screen.Visibility = Visibility.Collapsed; }
 
         public StackPanel NewScreen(string title)
         {

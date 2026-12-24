@@ -83,6 +83,12 @@ foreach ($app in $Apps) {
     Touch-Phone 640 592 # Enter
     Start-Sleep 30
     Save-Desktop "$name-results"
+    Touch-Phone 500 124 # address bar
+    Start-Sleep 4
+    foreach ($key in 520, 460, 520, 460) { Touch-Phone $key 480; Start-Sleep 1 }
+    Touch-Phone 640 592
+    Start-Sleep 30
+    Save-Desktop "$name-address"
     Touch-Phone 373 124 # home
     Start-Sleep 3
     Touch-Phone 600 386 # Wikipedia
