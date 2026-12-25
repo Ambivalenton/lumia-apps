@@ -38,10 +38,11 @@ if ($Case -eq 'bing') {
     $address = Get-NetIPConfiguration | Where-Object IPv4DefaultGateway | Select-Object -First 1
     $server = "http://$($address.IPv4Address.IPAddress):8099/"
     $end = "<NonOSSEndPoints><NonOSSEndPoint name=`"HOSEEndPoint`"><Server value=`"$server`" type=`"URL`" /><PPEServer value=`"$server`" type=`"URL`" /><INTServer value=`"$server`" type=`"URL`" /><CookieDomain value=`"$server`" type=`"string`" /></NonOSSEndPoint></NonOSSEndPoints>"
-    $file = "$base\BingConfiguration_de-DE.xml"
-    $text = [IO.File]::ReadAllText($file) -replace '<NonOSSEndPoints\s*/>', $end
-    if (-not $text.Contains($server)) { throw 'No place for the address' }
-    [IO.File]::WriteAllText($file, $text, (New-Object Text.UTF8Encoding $true))
+    foreach ($file in Get-ChildItem "$base\BingConfiguration_*-*.xml") {
+        $text = [IO.File]::ReadAllText($file.FullName) -replace '<NonOSSEndPoints\s*/>', $end
+        if ($file.Name -eq 'BingConfiguration_de-DE.xml' -and -not $text.Contains($server)) { throw 'No place for the address' }
+        [IO.File]::WriteAllText($file.FullName, $text, (New-Object Text.UTF8Encoding $true))
+    }
     Write-Host $server
 }
 if ($switched) {
