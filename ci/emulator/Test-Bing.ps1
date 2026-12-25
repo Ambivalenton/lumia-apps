@@ -10,7 +10,7 @@ Start-Sleep 12
 Touch-Phone 577 584 # no location
 Start-Sleep 15
 Save-Desktop 'bing-home'
-$letters = [ordered]@{ q = 368; w = 401; e = 433; r = 465; t = 498 }
+$letters = [ordered]@{ q = 368; w = 401; e = 433; r = 465; t = 498; y = 530; u = 563 }
 foreach ($letter in $letters.Keys) {
     Write-Host "@letter $letter"
     Touch-Phone 507 636 # Windows key
@@ -27,5 +27,10 @@ foreach ($letter in $letters.Keys) {
     Save-Desktop "bing-$letter"
     Start-Sleep 25
     Save-Desktop "bing-$letter-later"
+    if ($letter -eq 'q') {
+        Touch-Phone 400 300 # one of the two links, if they are where the picture shows them
+        Start-Sleep 20
+        Save-Desktop 'bing-link'
+    }
 }
 Get-Content $log, "$log.err" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }

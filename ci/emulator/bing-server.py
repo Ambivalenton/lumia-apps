@@ -2,16 +2,23 @@
 
 Each test page belongs to one letter, because the emulator types by tapping on the keyboard.
 """
-import re
 import sys
 import urllib.parse
-import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 DUCK = 'https://html.duckduckgo.com/html/?q=wikipedia'
+VERSION = '<meta name="bing-version" content="1.0"/>'
+PIVOT = '<meta name="bing-pivot" content="Web"/>'
+LOTSE = 'lotse:suche?q=wikipedia'
 PAGE = '''<!DOCTYPE html><html><head><title>{title}</title><meta name="viewport" content="width=device-width">{head}</head>
-<body {body}><h1>{title}</h1><p><a href="https://de.m.wikipedia.org/wiki/Lumia">Wikipedia</a></p><p><a href="{duck}">DuckDuckGo</a></p></body></html>'''
-PIVOT = {'head': '<meta name="bing-pivot" content="Web">', 'body': 'data-pivot="Web"'}
+<body><div {body}><h1>{title}</h1><p><a href="{duck}">DuckDuckGo</a></p><p><a href="{lotse}">Lotse</a></p></div></body></html>'''
+SVG = '''<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><foreignObject width="100%" height="100%">
+<div xmlns="http://www.w3.org/1999/xhtml" data-pivot="Web">{head}<h1>SVG page</h1></div></foreignObject></svg>'''
+
+
+def go(address, wait):
+    return f'<script>onload=function(){{setTimeout(function(){{location.href="{address}"}},{wait})}}</script>' if wait else f'<script>location.replace("{address}")</script>'
+
 
 
 def log(text):
@@ -22,8 +29,8 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
-    def page(self, title, head='', body=''):
-        self.answer(200, PAGE.format(title=title, head=head, body=body, duck=DUCK).encode())
+    def page(self, title, head=VERSION + PIVOT, body='data-pivot="Web"'):
+        self.answer(200, PAGE.format(title=title, head=head, body=body, duck=DUCK, lotse=LOTSE).encode())
 
     def answer(self, status, data=b'', **headers):
         self.send_response(status)
@@ -31,17 +38,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(name, value)
         self.end_headers()
         self.wfile.write(data)
-
-    def bing(self):
-        request = urllib.request.Request('https://www.bing.com' + self.path)
-        for name in ('User-Agent', 'Accept', 'Accept-Language'):
-            if self.headers[name]:
-                request.add_header(name, self.headers[name])
-        with urllib.request.urlopen(request, timeout=30) as reply:
-            data = reply.read()
-        text = data.decode('utf-8', 'replace')
-        log(f'@bing {len(data)} bytes, pivots: {re.findall(r"<[^>]*(?:data-pivot|bing-)[^>]*>", text)[:20]}')
-        self.answer(200, data)
 
     def do_GET(self):
         log(f'@request {self.command} {self.path}')
@@ -51,15 +47,19 @@ class Handler(BaseHTTPRequestHandler):
         letter = urllib.parse.parse_qs(url.query).get('q', [''])[0].strip().lower()
         try:
             if letter == 'q':
-                self.page('Plain page')
+                self.page('Version and pivot')
             elif letter == 'w':
-                self.page('Page with pivot', **PIVOT)
+                self.page('Version only', VERSION, '')
             elif letter == 'e':
-                self.answer(302, Location=DUCK)
+                self.page('To DuckDuckGo at once', VERSION + PIVOT + go(DUCK, 0))
             elif letter == 'r':
-                self.page('Page that moves on', PIVOT['head'] + f'<script>onload=function(){{setTimeout(function(){{location.replace("{DUCK}")}},1500)}}</script>', PIVOT['body'])
+                self.page('To DuckDuckGo later', VERSION + PIVOT + go(DUCK, 2000))
             elif letter == 't':
-                self.bing()
+                self.page('To Lotse later', VERSION + PIVOT + go(LOTSE, 2000))
+            elif letter == 'y':
+                self.page('To Lotse at once', VERSION + PIVOT + go(LOTSE, 0))
+            elif letter == 'u':
+                self.answer(200, SVG.format(head=VERSION + PIVOT).encode(), **{'Content-Type': 'image/svg+xml'})
             else:
                 self.answer(404)
         except Exception as error:

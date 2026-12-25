@@ -43,6 +43,9 @@ if ($Case -eq 'bing') {
         if ($file.Name -eq 'BingConfiguration_de-DE.xml' -and -not $text.Contains($server)) { throw 'No place for the address' }
         [IO.File]::WriteAllText($file.FullName, $text, (New-Object Text.UTF8Encoding $true))
     }
+    # The search app opens other apps only for addresses on this list.
+    $file = "$base\BingConfiguration_common.xml"
+    [IO.File]::WriteAllText($file, ([IO.File]::ReadAllText($file) -replace '(<Prefix value="mailto:" type="string" />)', '$1<Prefix value="lotse:" type="string" />'), (New-Object Text.UTF8Encoding $true))
     Write-Host $server
 }
 if ($switched) {
