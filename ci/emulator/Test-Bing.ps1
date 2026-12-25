@@ -19,10 +19,10 @@ foreach ($letter in $letters.Keys) {
     Start-Sleep 8
     Touch-Phone 460 147 # search box
     Start-Sleep 5
-    Touch-Phone $letters[$letter] 422
+    Touch-Phone $letters[$letter] 377
     Start-Sleep 2
     Save-Desktop "bing-$letter-typed"
-    Touch-Phone 633 581 # enter
+    Touch-Phone 634 534 # enter
     Start-Sleep 12
     Save-Desktop "bing-$letter"
     Start-Sleep 25
