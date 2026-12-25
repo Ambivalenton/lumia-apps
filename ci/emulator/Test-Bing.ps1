@@ -10,7 +10,7 @@ Start-Sleep 12
 Touch-Phone 577 584 # no location
 Start-Sleep 15
 Save-Desktop 'bing-home'
-$letters = [ordered]@{ q = 368; w = 401; e = 433; r = 465; t = 498; y = 530; u = 563 }
+$letters = [ordered]@{ q = 368; w = 401; e = 433; r = 465; t = 498; y = 530; u = 563; i = 595 }
 foreach ($letter in $letters.Keys) {
     Write-Host "@letter $letter"
     Touch-Phone 507 636 # Windows key

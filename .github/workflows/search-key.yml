@@ -89,3 +89,8 @@ jobs:
         shell: powershell
         timeout-minutes: 5
         run: ./ci/emulator/Show-State.ps1
+      # How does the page host deliver files that Windows' search app could show?
+      - if: always()
+        shell: bash
+        run: |
+          for f in https://cdn.jsdelivr.net/gh/w3c/web-platform-tests@master/dom/nodes/Document-createElement-namespace-tests/xhtml.xhtml https://html.duckduckgo.com/html/?q=lumia; do curl -s -o body -D - -A 'Mozilla/5.0 (Windows Phone 8.1; ARM; Trident/7.0; Touch; rv:11.0; IEMobile/11.0; NOKIA; Lumia 1020) like Gecko' "$f" | grep -iE '^HTTP|content-type|frame|security'; wc -c body; done
